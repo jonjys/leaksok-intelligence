@@ -261,6 +261,9 @@
     const disposition = daily && s ? dailyDisposition(s) : 'start';
     const busy = Boolean(operation) || disposition === 'running';
     const currentPlan = daily && journal.report?.exportKey === active.exportKey;
+    // Dagens enda plan är redan gjord på ett annat underlag. En plan från en
+    // tidigare dag hindrar inte dagens granskning.
+    const used = daily && disposition === 'done';
     if (daily) showReport(active, journal.report);
     $('aiScope').textContent = scopeText(active.plan, daily);
     $('aiDailySettings').hidden = !daily;
@@ -270,16 +273,17 @@
     $('aiLogin').disabled = sessionBusy;
     $('aiDisconnect').hidden = !config?.authenticated;
     $('aiDisconnect').disabled = busy || sessionBusy;
-    $('aiData').hidden = !active.plan.meters.length || Boolean(daily && journal.report && !currentPlan);
+    $('aiData').hidden = !active.plan.meters.length || used;
     $('aiRun').hidden = !(config?.authenticated || (daily && !active.plan.meters.length)) || ['done','cached'].includes(disposition) || Boolean(active.result && !daily);
     $('aiRun').disabled = busy || sessionBusy || !s || s.importing;
     $('aiRun').textContent = disposition === 'retry' ? 'Försök igen' : daily ? 'Kör dagens granskning' : 'Granska urvalet';
     const status = busy ? (operation?.kind === 'selection' ? 'AI granskar urvalet…' : 'AI går igenom dagens prioriterade signaler…')
       : active.message ? active.message
-      : daily && journal.report && !currentPlan ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
+      : used && journal.report ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
       : disposition === 'retry' ? journal.attempt?.message || 'Körningen slutfördes inte. Försök igen manuellt.'
       : config && !config.configured ? 'AI är inte aktiverad på servern. Kontrollera serverns inställningar.'
       : !config ? 'Kontrollerar AI-anslutningen…'
+      : daily && journal.report && !currentPlan ? `Planen nedan gjordes ${journal.report.day} på ett tidigare underlag. Dagens granskning är inte körd än.`
       : '';
     $('aiStatus').textContent = status;
   }

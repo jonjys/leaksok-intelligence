@@ -131,6 +131,28 @@ const nextDay = (last, day) => {
     await until(async () => (await journal(page)).auto === false, 'Automatiken stängdes inte av');
     await close(page);
 
+    // 3. Nästa dag med dagens export: gårdagens plan är ingen anledning att
+    //    vänta till i morgon. Underlaget kan granskas före körningen.
+    await page.clock.setFixedTime(new Date('2026-11-10T06:30:00Z'));
+    await kit.importFiles(page, [nextDay(files.at(-1), '2026-11-10')]);
+    await page.waitForTimeout(1200);
+    assert.equal(wire.length, 1, 'Ingen automatisk granskning när automatiken är av');
+    await page.locator('#dailyButton').click();
+    await page.waitForFunction(() => !document.getElementById('aiRun').hidden && !document.getElementById('aiRun').disabled);
+    await page.waitForTimeout(300);
+    dialog = await dialogState(page);
+    assert.equal(dialog.run, 'Kör dagens granskning');
+    assert.doesNotMatch(dialog.status, /Nästa dags granskning|Underlaget har ändrats/, 'Ingen uppmaning att vänta till i morgon bredvid en aktiv knapp');
+    assert.match(dialog.status, /gjordes 2026-11-09 .*inte körd/);
+    assert.equal(dialog.data, true, 'Visa anonymiserat underlag finns före dagens betalda körning');
+    assert.deepEqual(dialog.add, [], 'Gårdagens urval läggs inte i arbetslistan härifrån');
+    await page.locator('#aiRun').click();
+    await until(async () => (await journal(page)).day === '2026-11-10', 'Dagens plan sparades inte');
+    await page.waitForFunction(() => document.querySelector('#aiResult .ai-brief-strip button'));
+    dialog = await dialogState(page);
+    assert.match(dialog.add[0], /^Lägg \d+ första med belägg i arbetslistan$/, 'Dagens aktuella plan kan läggas i listan');
+    assert.equal(wire.length, 2);
+
     assert.deepEqual(errors, []);
     console.log('AI daily PASS: lock and clear wait for a paid review, stale plan offers no worklist button, next day offers today\'s run with its payload, clearing files keeps the day\'s spend, timeout and offline end in Swedish errors.');
   } finally { await browser.close(); server.close(); }
