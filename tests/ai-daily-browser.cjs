@@ -115,6 +115,22 @@ const nextDay = (last, day) => {
     await page.waitForFunction(() => LeakAI.status()?.phase === 'ranked');
     assert.equal(wire.length, 1);
 
+    // 2. Eftermiddagens export samma dag: planen visas men gäller inte längre,
+    //    så dialogen erbjuder ingen knapp som lägger Claudes gamla urval i listan.
+    const afternoon = { name: files.at(-1).name.replace(/(\.\w+)?$/, ' eftermiddag.csv'),
+      text: toCsv(files.at(-1).rows.map((row, i) => i && +row[0] >= 20000000 && +row[0] < 20000004 ? row.map((v, j) => j === 4 ? 31 : v) : row)) };
+    await kit.importFiles(page, [afternoon]);
+    await page.waitForFunction(() => document.getElementById('dailyStatusLine').textContent.includes('Underlaget har ändrats'));
+    await page.locator('#dailyButton').click();
+    await page.waitForSelector('#aiResult .ai-summary');
+    let dialog = await dialogState(page);
+    assert.match(dialog.status, /Underlaget har ändrats/);
+    assert.equal(dialog.run, null);
+    assert.deepEqual(dialog.add, [], 'Ingen knapp för en plan som gjordes på en tidigare export');
+    await page.locator('#aiAuto').uncheck();
+    await until(async () => (await journal(page)).auto === false, 'Automatiken stängdes inte av');
+    await close(page);
+
     assert.deepEqual(errors, []);
     console.log('AI daily PASS: lock and clear wait for a paid review, stale plan offers no worklist button, next day offers today\'s run with its payload, clearing files keeps the day\'s spend, timeout and offline end in Swedish errors.');
   } finally { await browser.close(); server.close(); }

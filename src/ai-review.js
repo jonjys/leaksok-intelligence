@@ -68,6 +68,13 @@
   };
   const contextOf = s => ({ histories: s.prepared?.histories, latestExport: s.latestExport, reviewKey: s.reviewKey, labels: s.labels });
   const exportKey = s => s?.reviewKey || `${s?.latestExport?.toISOString() || ''}|${ReviewPlan.ALGORITHM}`;
+  // Vilken export en plan gäller: exportens tid, antal exporter och deras
+  // revisioner. Beslut och kartpositioner ingår inte, så de flyttar inte
+  // planen till en annan export; en ny eller kompletterad export gör det.
+  const exportStamp = s => `${s?.latestExport instanceof Date ? s.latestExport.toISOString() : ''}|${s?.files?.length || 0}|${(s?.files || []).reduce((n, f) => n + (f.revision || 0), 0)}`;
+  // Exakt samma underlag, eller samma export med nya beslut/kartpositioner.
+  // En plan sparad innan exportStamp fanns kräver exakt samma underlag.
+  const sameExport = (report, s) => Boolean(report && s && (report.exportKey === exportKey(s) || (report.exportStamp && report.exportStamp === exportStamp(s))));
   const scopeText = (plan, daily = false) => `${number(plan.examined)} ${daily ? 'mätare granskade lokalt' : 'markerade'} · ${number(plan.candidates)} relevanta · ${number(plan.meters.length)} i AI-underlaget${plan.vendorSelected ? `, varav ${plan.vendorSelected} rekommenderade av Kamstrup` : ''}. Adresser, serienummer och kommentarer stannar här.`;
   function renderResult(data) {
     if(active)active.result=data;
@@ -91,10 +98,12 @@
       node('span', `${untraceable} utan spårbara belägg`, strip);
       const previous = data.evidence.previousPlan;
       if (previous) node('span', `${previous.newCases} nya · ${previous.carried} återkommande`, strip);
+      // Som på Idag: bara en dagsplan för den här exporten kan läggas i listan.
+      const shown = active;
       const candidates = () => {
         const s = workspace();
-        if (!s || (active.kind === 'daily' && active.exportKey !== exportKey(s))) return [];
-        return ReviewPlan.actionable(data.review, active.links, s.byId, s.labels);
+        if (!s || !shown || (shown.kind === 'daily' && !sameExport(shown.report, s))) return [];
+        return ReviewPlan.actionable(data.review, shown.links, s.byId, s.labels);
       };
       const ids = candidates();
       if (ids.length) {
@@ -232,6 +241,7 @@
   function showReport(snapshot, report) {
     if (!report || snapshot.rendered === report.createdAt) return;
     snapshot.rendered = report.createdAt;
+    snapshot.report = report;
     $('aiMeter').textContent = `Granskad export ${report.exportDate} · ${number(report.examined)} lokalt · ${report.selected} hos Claude`;
     $('aiResult').replaceChildren();
     if (report.result) {
@@ -305,10 +315,6 @@
     updateControls();
   }
 
-  // Vilken export en plan gäller: exportens tid, antal exporter och deras
-  // revisioner. Beslut och kartpositioner ingår inte, så de flyttar inte
-  // planen till en annan export; en ny eller kompletterad export gör det.
-  const exportStamp = s => `${s?.latestExport instanceof Date ? s.latestExport.toISOString() : ''}|${s?.files?.length || 0}|${(s?.files || []).reduce((n, f) => n + (f.revision || 0), 0)}`;
   function reportFor(snapshot, result, run) {
     return { day: run.day, exportKey: run.exportKey, exportStamp: run.exportStamp, exportDate: dayString(snapshot.context.latestExport),
       createdAt: new Date().toISOString(), examined: snapshot.plan.examined, candidates: snapshot.plan.candidates,
@@ -471,11 +477,9 @@
     // kartposition ändrar underlaget men inte vilken export som granskades,
     // så ordningen ligger kvar på Idag (dialogen visar fortfarande att
     // underlaget har ändrats).
-    // Exakt samma underlag, eller samma export med nya beslut/kartpositioner.
-    // En plan sparad innan exportStamp fanns kräver exakt samma underlag.
-    const sameExport = Boolean(report && (current || (report.exportStamp && report.exportStamp === exportStamp(s))));
+    const planExport = sameExport(report, s);
     let ranking = [], actionable = [];
-    if (sameExport && report.result) {
+    if (planExport && report.result) {
       const links = new Map(report.links), review = report.result.review;
       const cases = new Map(review.cases.map(c => [c.caseId, c]));
       ranking = review.order.map((caseId, i) => {
@@ -491,15 +495,15 @@
     const attempt = mine ? journal.attempt : null;
     const failed = Boolean(attempt && attempt.day === ReviewPlan.dayKey() && attempt.status === 'failed'
       && (!report || !(Date.parse(report.createdAt) >= attempt.startedAt)));
-    const phase = running ? 'running' : failed ? 'failed' : sameExport ? (report.result ? 'ranked' : 'clear')
+    const phase = running ? 'running' : failed ? 'failed' : planExport ? (report.result ? 'ranked' : 'clear')
       : disposition === 'done' ? 'stale' : disposition === 'retry' ? 'failed' : 'idle';
     return {
       configured: config ? Boolean(config.configured) : null, authenticated: Boolean(config?.authenticated),
-      auto: mine && journal.auto === true, phase, changed: sameExport && !current,
+      auto: mine && journal.auto === true, phase, changed: planExport && !current,
       exportIsToday: dayString(s.latestExport) === ReviewPlan.dayKey(),
       examined: s.meters.length,
       report: report ? { examined: report.examined, selected: report.selected, exportDate: report.exportDate, createdAt: report.createdAt } : null,
-      summary: sameExport && report.result ? report.result.review.summary || '' : '',
+      summary: planExport && report.result ? report.result.review.summary || '' : '',
       ranking, traceable: ranking.filter(r => r.traceable).length, actionable,
       message: mine ? journal.attempt?.message || '' : '',
     };

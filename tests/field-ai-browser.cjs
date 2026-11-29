@@ -141,6 +141,12 @@ const responseFor = input => ({
     assert.equal(await page.locator('.today-ai [data-f="ai-add"]').count(), 0);
     await page.waitForTimeout(1500);
     assert.equal(provider.length, 1, 'En plan per dag');
+    // Den sparade planen går att läsa, men dialogen lägger inte heller
+    // morgonens urval i arbetslistan.
+    await page.locator('.today-ai [data-f="ai-open"]').click();
+    await page.waitForSelector('#aiDialog[open] #aiResult .ai-summary');
+    assert.equal(await page.locator('#aiResult .ai-brief-strip button').count(), 0, 'Ingen knapp till arbetslistan för en plan på en tidigare export');
+    await page.locator('#aiDialog [data-close]').first().click();
 
     // 8. Nästa dag före dagens import: ingen knapp förbrukar dagens plan på
     //    gårdagens export, och runNow öppnar dialogen i stället för att anropa.
