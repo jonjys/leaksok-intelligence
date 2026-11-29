@@ -153,6 +153,33 @@ const nextDay = (last, day) => {
     assert.match(dialog.add[0], /^Lägg \d+ första med belägg i arbetslistan$/, 'Dagens aktuella plan kan läggas i listan');
     assert.equal(wire.length, 2);
 
+    // 4. Rensa importerade filer och importera samma exporter igen samma dag:
+    //    dagens plan är redan betald, så ingen andra granskning startar.
+    await page.locator('#aiAuto').check();
+    await until(async () => (await journal(page)).auto === true, 'Automatiken slogs inte på');
+    await close(page);
+    await menu(page, 'clear');
+    await page.waitForFunction(() => state.files.length === 0);
+    await kit.importFiles(page, [...files, afternoon, nextDay(files.at(-1), '2026-11-10')]);
+    await page.waitForFunction(() => state.meters.length === 42);
+    await page.waitForTimeout(1500);
+    assert.equal(wire.length, 2, 'Ingen andra betald dagsgranskning efter Rensa');
+    assert.equal(provider.length, 2);
+    assert.equal((await journal(page)).day, undefined, 'Planen rensades med filerna');
+    assert.match(await page.locator('#dailyStatusLine').textContent(), /redan gjord/);
+    await page.locator('#dailyButton').click();
+    await page.waitForFunction(() => document.getElementById('aiStatus').textContent.includes('rensades'));
+    dialog = await dialogState(page);
+    assert.equal(dialog.run, null, 'Ingen knapp som startar en andra plan samma dag');
+    assert.equal(dialog.data, false);
+    await close(page);
+    // Samma besked på telefonens Idag, utan knapp till en plan som inte finns.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForSelector('.today-ai[data-ai="stale"]');
+    assert.match(await page.locator('.today-ai h3').textContent(), /Dagens AI-plan är redan gjord/);
+    assert.equal(await page.locator('.today-ai button').count(), 0);
+    await context.close();
+
     assert.deepEqual(errors, []);
     console.log('AI daily PASS: lock and clear wait for a paid review, stale plan offers no worklist button, next day offers today\'s run with its payload, clearing files keeps the day\'s spend, timeout and offline end in Swedish errors.');
   } finally { await browser.close(); server.close(); }

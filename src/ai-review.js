@@ -205,7 +205,8 @@
     const day = ReviewPlan.dayKey(), key = exportKey(s);
     if (journal.report?.exportKey === key) return 'cached';
     if (journal.attempt?.status === 'running' && Date.now() - journal.attempt.startedAt < 150000) return 'running';
-    if (journal.report?.day === day && journal.report.result) return 'done';
+    // spentDay: dagens betalda plan rensades med de importerade filerna.
+    if ((journal.report?.day === day && journal.report.result) || journal.spentDay === day) return 'done';
     if (journal.attempt?.day === day && journal.attempt.status !== 'done') return 'retry';
     return 'start';
   }
@@ -215,10 +216,10 @@
     const state = owner === s.profileId ? dailyDisposition(s) : 'start';
     const running = operation?.kind === 'daily' || state === 'running';
     const report = owner === s.profileId && journal.report;
-    button.textContent = running ? 'Visa pågående' : state === 'cached' || state === 'done' ? 'Visa plan' : 'Granska idag';
+    button.textContent = running ? 'Visa pågående' : state === 'cached' || (state === 'done' && report) ? 'Visa plan' : 'Granska idag';
     note.textContent = running ? 'Granskar prioriterade signaler…'
       : state === 'cached' ? (report?.result ? 'Klar för senaste exporten' : 'Inga nya fall att granska')
-      : state === 'done' ? 'Underlaget har ändrats · visa sparad plan'
+      : state === 'done' ? (report ? 'Underlaget har ändrats · visa sparad plan' : 'Dagens plan är redan gjord')
       : state === 'retry' ? 'Senaste granskningen avbröts'
       : journal.auto ? (config && !config.authenticated ? 'Aktivera AI för automatisk granskning' : 'Automatisk efter dagens import')
       : `${number(s.meters.length)} mätare · en plan per dag`;
@@ -280,6 +281,7 @@
     const status = busy ? (operation?.kind === 'selection' ? 'AI granskar urvalet…' : 'AI går igenom dagens prioriterade signaler…')
       : active.message ? active.message
       : used && journal.report ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
+      : used ? 'Dagens AI-plan är redan gjord och rensades med de importerade filerna. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
       : disposition === 'retry' ? journal.attempt?.message || 'Körningen slutfördes inte. Försök igen manuellt.'
       : config && !config.configured ? 'AI är inte aktiverad på servern. Kontrollera serverns inställningar.'
       : !config ? 'Kontrollerar AI-anslutningen…'

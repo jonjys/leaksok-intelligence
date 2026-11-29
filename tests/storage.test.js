@@ -108,6 +108,45 @@ test("Dagsgranskningen reserveras en gång och sparas även för nästa omladdni
   assert.equal((await reloaded.reserveDailyReview("p", { ...retry, day: "2026-11-10", exportKey: "tomorrow" })).kind, "start");
 });
 
+test("Rensa importerade filer tar bort planen men inte dagens betalda granskning", async () => {
+  const fake = fakeIndexedDB(), storage = load(fake);
+  const run = { id: "first", day: "2026-11-09", exportKey: "first-export", startedAt: 1000 };
+  await storage.setDailyAuto("p", true);
+  assert.equal((await storage.reserveDailyReview("p", run)).kind, "start");
+  await storage.finishDailyReview("p", run.id, { day: run.day, exportKey: run.exportKey, links: [["m1", { id: "90000001", address: "GATAN 1" }]], result: { review: "klart" } });
+  const cleared = await storage.resetDailyReview("p");
+  assert.equal(cleared.auto, true, "Automatiken behålls");
+  assert.equal(cleared.report, undefined, "Planen med adresser rensas med filerna");
+  assert.doesNotMatch(JSON.stringify(fake.data.get("p::daily-ai")), /GATAN|90000001/);
+  // Samma exporter importeras igen samma dag: ingen andra betald granskning,
+  // inte heller efter omladdning eller ett andra Rensa.
+  const again = { ...run, id: "again", startedAt: 900000 };
+  assert.equal((await storage.reserveDailyReview("p", again)).kind, "done");
+  assert.equal((await storage.reserveDailyReview("p", { ...again, exportKey: "other" }, true)).kind, "done");
+  await storage.resetDailyReview("p");
+  assert.equal((await load(fake).reserveDailyReview("p", again, true)).kind, "done");
+  // Nästa dag startar som vanligt.
+  assert.equal((await storage.reserveDailyReview("p", { ...again, day: "2026-11-10" })).kind, "start");
+});
+
+test("Rensa efter ett misslyckat försök startar ingen automatisk omkörning samma dag", async () => {
+  const fake = fakeIndexedDB(), storage = load(fake);
+  const run = { id: "first", day: "2026-11-09", exportKey: "first-export", startedAt: 1000 };
+  await storage.reserveDailyReview("p", run);
+  await storage.finishDailyReview("p", run.id, null, "AI gick inte att nå");
+  await storage.resetDailyReview("p");
+  assert.equal((await storage.reserveDailyReview("p", { ...run, id: "auto", startedAt: 900000 })).kind, "retry");
+  assert.equal((await storage.reserveDailyReview("p", { ...run, id: "manual", startedAt: 900000 }, true)).kind, "start");
+});
+
+test("en dagsjournal sparad av en äldre version läses som förut", async () => {
+  const fake = fakeIndexedDB(), storage = load(fake);
+  fake.data.set("p::daily-ai", { auto: true });
+  assert.equal((await storage.reserveDailyReview("p", { id: "a", day: "2026-11-09", exportKey: "k", startedAt: 1 })).kind, "start");
+  fake.data.set("q::daily-ai", { auto: false, report: { day: "2026-11-09", exportKey: "k", result: { review: "x" } } });
+  assert.equal((await storage.reserveDailyReview("q", { id: "b", day: "2026-11-09", exportKey: "k2", startedAt: 1 })).kind, "done");
+});
+
 
 test("historiken sparas en export per post, aldrig som ett enda stort värde", async () => {
   const fake = fakeIndexedDB(), storage = load(fake);

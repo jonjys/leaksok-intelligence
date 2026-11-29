@@ -201,6 +201,9 @@
         `${ai.actionable.length ? button("ai-add", `Lägg ${ai.actionable.length} första i listan`, "dark") : ""}${button("ai-open", "Hela planen")}`, strip + note);
     } else if (ai.phase === "clear") {
       html = head(`AI · export ${ai.report.exportDate}`, "Inget behövde AI i dag", "Regelmotorn hittade inga aktuella kontrollförslag, så inget AI-anrop gjordes.");
+    } else if (ai.phase === "stale" && !ai.report) {
+      // Planen rensades med de importerade filerna; dagens plan är ändå använd.
+      html = head("AI · i dag", "Dagens AI-plan är redan gjord", "Den rensades med de importerade filerna. Ordningen nedan är regelmotorns. En plan per dag; nästa skapas efter morgondagens import.");
     } else if (ai.phase === "stale") {
       html = head("AI · tidigare export", "Dagens AI-plan gjordes på en tidigare export", "Ordningen nedan är regelmotorns. Planen finns kvar att läsa. En plan per dag; nästa skapas efter morgondagens import.",
         button("ai-open", "Visa sparad plan"));
