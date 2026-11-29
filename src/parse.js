@@ -106,11 +106,24 @@
   }
 
   // CSV sparad från Excel på svensk Windows är ofta Windows-1252, inte UTF-8.
-  // Giltig UTF-8 läses som UTF-8; annars som Windows-1252.
+  // Filen läses som UTF-8, där en trasig byte blir � och resten är orört.
+  // Windows-1252 väljs bara vid tydliga tecken: rubrikraden hittas bara så,
+  // eller (när rubriken inte avgör) trasiga tecken är fler än giltiga å/ä/ö.
   function decodeCsv(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-    try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
-    catch { return new TextDecoder("windows-1252").decode(bytes); }
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { /* inte ren UTF-8 */ }
+    const utf8 = new TextDecoder("utf-8").decode(bytes);
+    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return utf8;
+    const ansi = new TextDecoder("windows-1252").decode(bytes);
+    const hasHeader = (text) => findHeaderIndex(parseCsvRows(text.split(/\r?\n/, 60).join("\n"))) >= 0;
+    const utf8Header = hasHeader(utf8);
+    if (utf8Header !== hasHeader(ansi)) return utf8Header ? utf8 : ansi;
+    let broken = 0, valid = 0;
+    for (const char of utf8) {
+      if (char === "�") broken++;
+      else if (char > "\x7f") valid++;
+    }
+    return broken > valid ? ansi : utf8;
   }
 
   // LeakSöks egen Excel (arbetslista, analysunderlag eller kopierad lista)
