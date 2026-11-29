@@ -157,6 +157,7 @@ Frontend utan byggsteg och Vercel Node-funktioner för det offentliga adressregi
 ```bash
 node --test tests/*.test.js          # motor, import, Excel, grafer, lagring (kör i flera tidszoner i CI)
 node tests/ai-review-browser.cjs     # Chromium: explicit AI-sändning, fel kod, anonymiserat underlag, cache och låsning
+node tests/ai-daily-browser.cjs      # Chromium: dagens AI-plan vid lås, rensning, ny dag, tidsgräns och utan nät
 node tests/browser-smoke.cjs         # Chromium: 3 000 mätare × 30 exporter, beslut, omladdning, desktop/mobil
 node tests/download-browser.cjs      # Chromium: exakt exporturval över sidor, arbetslista, XLSX-granskning
 node tests/legacy-browser.cjs        # Chromium: gammal profil, XLSX-datum, ett års historik
