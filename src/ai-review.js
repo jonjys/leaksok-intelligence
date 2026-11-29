@@ -520,6 +520,8 @@
     catch (error) { if (active?.kind === 'daily') active.message = error.message; }
     updateControls(); onWorkspace();
   }
-  root.LeakAI = { open, openDaily, packet, lock, onWorkspace, clearDaily, refreshBadge, refreshContext, status, runNow, enableAuto };
+  // En pågående dagsgranskning är redan betald: Lås och Rensa väntar på den.
+  const busy = () => operation?.kind === 'daily';
+  root.LeakAI = { open, openDaily, packet, lock, onWorkspace, clearDaily, refreshBadge, refreshContext, status, runNow, enableAuto, busy };
 }(window));
 

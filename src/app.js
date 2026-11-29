@@ -168,6 +168,8 @@
 
   function showProfile() {
     if (state.importing || folderImport?.isBusy()) { toast("Vänta tills importen är klar innan du låser arbetsytan."); return; }
+    // Låset skulle kasta ett svar som redan är betalt.
+    if (window.LeakAI?.busy?.()) { toast("Vänta tills AI-granskningen är klar innan du låser arbetsytan."); return; }
     folderImport?.pause();
     window.LeakAI?.lock();
     const config = profileConfig();
@@ -1331,6 +1333,7 @@
   });
   async function clearFiles() {
     if (state.importing || folderImport.isBusy()) { toast("Vänta tills importen är klar."); return; }
+    if (window.LeakAI?.busy?.()) { toast("Vänta tills AI-granskningen är klar."); return; }
     if (!confirm(`Rensa ${state.files.length} importerade filer på den här enheten? Manuella beslut, kommentarer och arbetslistan behålls.`)) return;
     try { await folderImport.disconnect(); }
     catch (error) { toast(`Kunde inte stoppa mappimporten: ${error.message}. Inget har rensats.`); return; }
