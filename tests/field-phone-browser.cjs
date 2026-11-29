@@ -178,6 +178,37 @@ const sections=[
     assert.deepEqual(errors,[]);
     await context.close();
   }],
+  ['Bockruta i Lista stannar i Lista',async browser=>{
+    const {context,page,errors}=await open(browser,phone);
+    await page.locator('#fieldNav [data-tab="list"]').tap();
+    const id=await page.locator('#rows tr.row').nth(5).getAttribute('data-id');
+    await page.evaluate(id=>{const r=document.querySelector(`#rows tr.row[data-id="${id}"]`).getBoundingClientRect();scrollBy(0,r.top-300);},id);
+    const rowTop=()=>page.evaluate(id=>document.querySelector(`#rows tr.row[data-id="${id}"]`).getBoundingClientRect().top,id);
+    const y0=await rowTop();
+    await page.locator(`#rows tr.row[data-id="${id}"] [data-mark]`).tap();
+    await page.waitForTimeout(400);
+    assert.deepEqual(await page.evaluate(()=>[LeakField.tab,state.view,state.marked.size]),['list','list',1],'Markeringen byter inte flik');
+    assert.ok(Math.abs(await rowTop()-y0)<=2,'Raden ligger kvar på samma ställe på skärmen');
+    // Markera sidan i markeringsraden: samma sak.
+    await page.locator('#selectionBar .selection-menu summary').tap();
+    await page.locator('#selectionBar [data-sel="page"]').tap();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(()=>[LeakField.tab,state.view]),['list','list'],'Markera sidan byter inte flik');
+    assert.ok(await page.evaluate(()=>state.marked.size)>1);
+    // En vald mätare (adressen) öppnar fortfarande Karta.
+    await page.locator(`#rows tr.row[data-id="${id}"] .addr`).tap();
+    await page.waitForFunction(id=>LeakField.tab==='map'&&state.view==='map'&&state.focusId===id,id);
+    assert.deepEqual(errors,[]);
+    await context.close();
+    // Datorn: en bockruta visar mätaren på kartan som förut.
+    const pc=await open(browser,desktop);
+    const other=await pc.page.locator('#rows tr.row').nth(3).getAttribute('data-id');
+    assert.equal(await pc.page.evaluate(()=>state.view),'list');
+    await pc.page.locator(`#rows tr.row[data-id="${other}"] [data-mark]`).check();
+    await pc.page.waitForFunction(id=>state.view==='map'&&state.focusId===id,other);
+    assert.deepEqual(pc.errors,[]);
+    await pc.context.close();
+  }],
 ];
 
 (async()=>{

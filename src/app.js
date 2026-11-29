@@ -1415,6 +1415,9 @@
   });
 
   let focusTimer = 0;
+  // Fliken Lista i fältläget: en markering markerar bara. På datorn och på
+  // Karta visar markeringen mätaren på kartan som förut.
+  const markOnly = () => document.body.classList.contains("field-mode") && state.view === "list";
   els.rows.addEventListener("click", (event) => {
     const row = event.target.closest("tr[data-id]");
     const detail = event.target.closest("tr[data-detail]");
@@ -1448,7 +1451,7 @@
       const onPage = page.filter((m) => state.marked.has(m.id)).length;
       els.checkPage.checked = onPage === page.length;
       els.checkPage.indeterminate = onPage > 0 && onPage < page.length;
-      if (event.target.checked) setFocus(id, { scroll: false, keepRow: event.target.closest("tr") });
+      if (event.target.checked && !markOnly()) setFocus(id, { scroll: false, keepRow: event.target.closest("tr") });
       else renderFocus();
     }
     if (event.target.matches("[data-comment]")) {
@@ -1495,7 +1498,7 @@
   els.checkPage.addEventListener("change", () => {
     const page = state.visible.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
     page.forEach((m) => (els.checkPage.checked ? state.marked.add(m.id) : state.marked.delete(m.id)));
-    if (els.checkPage.checked && page.length) {
+    if (els.checkPage.checked && page.length && !markOnly()) {
       setFocus(state.marked.has(state.focusId) ? state.focusId : page[0].id);
       render();
       return;
@@ -1513,7 +1516,7 @@
     if (act === "worklist") { addToWorklist([...state.marked]); return; }
     if (act === "excel") { worklist.exportMeters([...state.marked], `${state.marked.size} markerade i listan`); return; }
     if (act === "hide") { setHidden([...state.marked], state.list !== "hidden"); return; }
-    if ((act === "page" || act === "all") && state.marked.size) {
+    if ((act === "page" || act === "all") && state.marked.size && !markOnly()) {
       const first = state.visible.find((m) => state.marked.has(m.id));
       if (first) { setFocus(state.marked.has(state.focusId) ? state.focusId : first.id); render(); return; }
     }
