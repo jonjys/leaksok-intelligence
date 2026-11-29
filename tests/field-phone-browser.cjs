@@ -246,7 +246,13 @@ const sections=[
     assert.match(await p.locator('#mapStatus').textContent(),/Esc avbryter/);
     await p.keyboard.press('Escape');
     assert.equal(await p.locator('[data-map-tool="select"]').getAttribute('aria-pressed'),'false');
+    // Ett klick på en plupp med Välj ruta aktivt väljer mätaren som förut.
     await p.locator('[data-map-tool="select"]').click();
+    const pin=await p.evaluate(()=>{for(const n of document.querySelectorAll('#map path.map-pin[data-meter-id]')){const r=n.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;if(r.width&&document.elementFromPoint(x,y)===n&&n.dataset.meterId!==state.focusId)return {id:n.dataset.meterId,x,y};}});
+    await p.mouse.click(pin.x,pin.y);
+    await p.waitForFunction(id=>state.focusId===id,pin.id,{timeout:3000});
+    await p.waitForTimeout(900);
+    if(await p.locator('[data-map-tool="select"]').getAttribute('aria-pressed')!=='true')await p.locator('[data-map-tool="select"]').click();
     const mp=await p.locator('#map').boundingBox();
     await p.mouse.move(mp.x+60,mp.y+40);await p.mouse.down();
     await p.mouse.move(mp.x+mp.width-40,mp.y+mp.height-40,{steps:8});await p.mouse.up();

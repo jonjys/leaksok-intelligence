@@ -176,16 +176,26 @@
     // rutan. En telefon skickar inga mushändelser för ett drag. Medan verktyget
     // är aktivt tar kartan emot fingret i stället för att sidan rullar
     // (touch-action i styles.css).
+    let rectFrom = null;
     el.addEventListener("pointerdown", (e) => {
       if (tool !== "select" || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
       if (e.target.closest?.(".leaflet-control-container, .map-gate")) return;
       e.preventDefault();
-      try { el.setPointerCapture(e.pointerId); } catch { /* rutan fungerar ändå */ }
       rectStart = map.mouseEventToLatLng(e);
+      rectFrom = { x: e.clientX, y: e.clientY, captured: false };
       rect?.remove();
       rect = L.rectangle([rectStart, rectStart], { color: "#0f5e6e", weight: 2, dashArray: "6 5", fillOpacity: 0.1, interactive: false }).addTo(map);
     });
-    el.addEventListener("pointermove", (e) => { if (rectStart && rect && e.isPrimary) rect.setBounds(L.latLngBounds(rectStart, map.mouseEventToLatLng(e))); });
+    el.addEventListener("pointermove", (e) => {
+      if (!rectStart || !rect || !e.isPrimary) return;
+      // Kartan tar pekaren först när den flyttats, så ett klick på en plupp
+      // fortfarande når pluppen.
+      if (!rectFrom.captured && Math.abs(e.clientX - rectFrom.x) + Math.abs(e.clientY - rectFrom.y) > 4) {
+        rectFrom.captured = true;
+        try { el.setPointerCapture(e.pointerId); } catch { /* rutan fungerar ändå */ }
+      }
+      rect.setBounds(L.latLngBounds(rectStart, map.mouseEventToLatLng(e)));
+    });
     el.addEventListener("pointercancel", (e) => { if (!rectStart || !e.isPrimary) return; rect?.remove(); rect = null; rectStart = null; });
     el.addEventListener("pointerup", (e) => {
       if (!rectStart || !rect || !e.isPrimary) return;
