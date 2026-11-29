@@ -1081,15 +1081,23 @@
         ${[...els.sort.options].map((o) => `<button type="button" role="menuitemradio" aria-checked="${state.sort === o.value}" data-menu-sort="${esc(o.value)}">${esc(o.text)}${state.sort === o.value ? " ✓" : ""}</button>`).join("")}
       </details>`;
     els.menu.hidden = false;
+    const floor = menuFloor();
+    els.menu.style.maxHeight = floor < innerHeight ? `${floor - 16}px` : "";
     const w = els.menu.offsetWidth, h = els.menu.offsetHeight;
     if (anchor) { const r = anchor.getBoundingClientRect(); x = r.right - w; y = r.bottom + 4; }
     els.menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
-    els.menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    els.menu.style.top = `${Math.max(8, Math.min(y, floor - h - 8))}px`;
     els.menu.querySelector("button")?.focus();
+  }
+  // Fältläget har en fast bottenmeny: menyn slutar ovanför den.
+  function menuFloor() {
+    const nav = $("fieldNav");
+    if (els.menu.parentElement !== document.body || !nav?.getClientRects().length) return innerHeight;
+    return Math.min(innerHeight, nav.getBoundingClientRect().top);
   }
   els.menu.addEventListener("toggle", (event) => {
     if (!event.target.matches(".menu-sort") || els.menu.hidden) return;
-    const top = Math.min(parseFloat(els.menu.style.top) || 8, innerHeight - els.menu.offsetHeight - 8);
+    const top = Math.min(parseFloat(els.menu.style.top) || 8, menuFloor() - els.menu.offsetHeight - 8);
     els.menu.style.top = `${Math.max(8, top)}px`;
   }, true);
   function closeMenu() { els.menu.hidden = true; menuIds = []; }
