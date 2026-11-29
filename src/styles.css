@@ -157,6 +157,9 @@ body.is-splitting { cursor: col-resize; user-select: none; }
 .map-tools button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .map-status { font-size: 12.5px; color: var(--muted); min-height: 1.2em; }
 .map[data-tool="select"], .map[data-tool="valve"], .map[data-tool="leak"] { cursor: crosshair; }
+/* Välj ruta: fingret ritar rutan i stället för att rulla sidan. */
+.map[data-tool="select"] { touch-action: none; }
+.map[data-tool="select"] .map-gate { display: none; }
 .map-gate { position: absolute; z-index: 500; left: 50%; bottom: 10px; transform: translateX(-50%); background: rgba(19, 32, 44, .82); color: #fff; border: 0; border-radius: 16px; padding: 6px 12px; font-size: 13px; }
 .map-label { font-weight: 700; font-size: 12px; }
 .map-mark span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-weight: 800; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }

@@ -590,7 +590,7 @@
     if (hidden(m)) tags.push(`<span class="tag">Gömd</span>`);
     if (state.tripList.some((e) => e.id === m.id)) tags.push(`<span class="tag">I arbetslista</span>`);
     return `<tr data-id="${esc(m.id)}" data-category="${esc(m.category)}" style="--meter-color:${MeterView.statuses[m.category]?.color || MeterView.statuses.normal.color}" class="row${marked ? " is-marked" : ""}${state.focusId === m.id ? " is-focus" : ""}">
-      <td class="c-check"><input type="checkbox" data-mark ${marked ? "checked" : ""} aria-label="Markera ${esc(m.address)}"></td>
+      <td class="c-check"><label class="mark-hit"><input type="checkbox" data-mark ${marked ? "checked" : ""} aria-label="Markera ${esc(m.address)}"></label></td>
       <td class="c-status"><span class="pill cat-${esc(m.category)}">${esc(field?.state === "check" ? "KONTROLLERA FÖRST" : m.status)}</span>${state.sort === "excelP" ? "" : sortMetricHtml(m)}<span class="conf">underlag ${esc(m.confidence)}</span></td>
       <td class="c-addr"><span class="addr-line"><button type="button" class="addr" data-act="focus">${esc(shortAddress(m))}</button>${copyButton(m)}</span><span class="sub">${esc(m.serial || m.id)} · ${esc(districtOf(m))}</span>${tags.length ? `<span class="tags">${tags.join("")}</span>` : ""}</td>
       <td class="c-latest">${changeHtml(m)}${state.sort === "excelP" ? excelPHtml(m, true) : ""}${field ? `<span class="field-cue">${esc(field.reason)}</span>` : ""}</td>
@@ -1059,10 +1059,43 @@
     else applyDecision(ids, type);
   }
 
+  // ---------------- top layer ----------------
+  // En öppen modal dialog ritas överst och gör resten av sidan inert. Menyn och
+  // toasten flyttas därför in i den översta öppna dialogen medan de visas, och
+  // tillbaka till sidan när den stängs. Ordningen följer när dialogerna öppnades.
+  const modals = [];
+  const isModal = (dialog) => { try { return dialog.matches(":modal"); } catch { return dialog.open; } };
+  function trackModals(records) {
+    for (const { target } of records) {
+      const i = modals.indexOf(target);
+      if (i >= 0) modals.splice(i, 1);
+      if (target.open && isModal(target)) modals.push(target);
+    }
+  }
+  const modalWatch = new MutationObserver(trackModals);
+  document.querySelectorAll("dialog").forEach((dialog) => {
+    if (dialog.open && isModal(dialog)) modals.push(dialog);
+    modalWatch.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+  });
+  function topLayer() {
+    trackModals(modalWatch.takeRecords());
+    return modals.filter((dialog) => dialog.open && dialog.isConnected).at(-1) || document.body;
+  }
+  function raise(el) {
+    const host = topLayer();
+    if (el.parentElement !== host) host.append(el);
+  }
+  document.addEventListener("close", (event) => {
+    if (!(event.target instanceof HTMLDialogElement)) return;
+    if (event.target.contains(els.menu)) { closeMenu(); document.body.append(els.menu); }
+    if (event.target.contains(els.toast)) raise(els.toast);
+  }, true);
+
   // ---------------- context menu (one place for "Flytta till") ----------------
   let menuIds = [];
   function openMenu(ids, x, y, anchor) {
     menuIds = ids;
+    raise(els.menu);
     const single = ids.length === 1 ? state.byId.get(ids[0]) : null;
     const hasManual = ids.some((id) => state.labels[id]?.type);
     const isHidden = ids.every((id) => state.labels[id]?.hidden);
@@ -1081,15 +1114,23 @@
         ${[...els.sort.options].map((o) => `<button type="button" role="menuitemradio" aria-checked="${state.sort === o.value}" data-menu-sort="${esc(o.value)}">${esc(o.text)}${state.sort === o.value ? " ✓" : ""}</button>`).join("")}
       </details>`;
     els.menu.hidden = false;
+    const floor = menuFloor();
+    els.menu.style.maxHeight = floor < innerHeight ? `${floor - 16}px` : "";
     const w = els.menu.offsetWidth, h = els.menu.offsetHeight;
     if (anchor) { const r = anchor.getBoundingClientRect(); x = r.right - w; y = r.bottom + 4; }
     els.menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
-    els.menu.style.top = `${Math.max(8, Math.min(y, innerHeight - h - 8))}px`;
+    els.menu.style.top = `${Math.max(8, Math.min(y, floor - h - 8))}px`;
     els.menu.querySelector("button")?.focus();
+  }
+  // Fältläget har en fast bottenmeny: menyn slutar ovanför den.
+  function menuFloor() {
+    const nav = $("fieldNav");
+    if (els.menu.parentElement !== document.body || !nav?.getClientRects().length) return innerHeight;
+    return Math.min(innerHeight, nav.getBoundingClientRect().top);
   }
   els.menu.addEventListener("toggle", (event) => {
     if (!event.target.matches(".menu-sort") || els.menu.hidden) return;
-    const top = Math.min(parseFloat(els.menu.style.top) || 8, innerHeight - els.menu.offsetHeight - 8);
+    const top = Math.min(parseFloat(els.menu.style.top) || 8, menuFloor() - els.menu.offsetHeight - 8);
     els.menu.style.top = `${Math.max(8, top)}px`;
   }, true);
   function closeMenu() { els.menu.hidden = true; menuIds = []; }
@@ -1148,6 +1189,7 @@
   let toastTimer = 0;
   function toast(text, withUndo = false) {
     els.toast.innerHTML = `<span>${esc(text)}</span>${withUndo ? '<button type="button" class="link" data-undo>Ångra</button>' : ""}`;
+    raise(els.toast);
     els.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { els.toast.hidden = true; }, withUndo ? 9000 : 5000);
@@ -1373,6 +1415,9 @@
   });
 
   let focusTimer = 0;
+  // Fliken Lista i fältläget: en markering markerar bara. På datorn och på
+  // Karta visar markeringen mätaren på kartan som förut.
+  const markOnly = () => document.body.classList.contains("field-mode") && state.view === "list";
   els.rows.addEventListener("click", (event) => {
     const row = event.target.closest("tr[data-id]");
     const detail = event.target.closest("tr[data-detail]");
@@ -1406,7 +1451,7 @@
       const onPage = page.filter((m) => state.marked.has(m.id)).length;
       els.checkPage.checked = onPage === page.length;
       els.checkPage.indeterminate = onPage > 0 && onPage < page.length;
-      if (event.target.checked) setFocus(id, { scroll: false, keepRow: event.target.closest("tr") });
+      if (event.target.checked && !markOnly()) setFocus(id, { scroll: false, keepRow: event.target.closest("tr") });
       else renderFocus();
     }
     if (event.target.matches("[data-comment]")) {
@@ -1453,7 +1498,7 @@
   els.checkPage.addEventListener("change", () => {
     const page = state.visible.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
     page.forEach((m) => (els.checkPage.checked ? state.marked.add(m.id) : state.marked.delete(m.id)));
-    if (els.checkPage.checked && page.length) {
+    if (els.checkPage.checked && page.length && !markOnly()) {
       setFocus(state.marked.has(state.focusId) ? state.focusId : page[0].id);
       render();
       return;
@@ -1471,7 +1516,7 @@
     if (act === "worklist") { addToWorklist([...state.marked]); return; }
     if (act === "excel") { worklist.exportMeters([...state.marked], `${state.marked.size} markerade i listan`); return; }
     if (act === "hide") { setHidden([...state.marked], state.list !== "hidden"); return; }
-    if ((act === "page" || act === "all") && state.marked.size) {
+    if ((act === "page" || act === "all") && state.marked.size && !markOnly()) {
       const first = state.visible.find((m) => state.marked.has(m.id));
       if (first) { setFocus(state.marked.has(state.focusId) ? state.focusId : first.id); render(); return; }
     }
@@ -1541,7 +1586,10 @@
     if (event.target.closest("[data-map-action='marked']")) view.fitMarked();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !els.menu.hidden) closeMenu();
+    if (event.key !== "Escape" || els.menu.hidden) return;
+    // I en dialog stänger Esc först menyn; nästa Esc stänger dialogen.
+    if (els.menu.parentElement !== document.body) event.preventDefault();
+    closeMenu();
   });
 
   window.LeakApp = { state, reanalyze, render, applyDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList };
