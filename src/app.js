@@ -235,7 +235,7 @@
 
   // ---------------- import ----------------
   function tableFromWorkbook(buffer) {
-    if (typeof XLSX === "undefined") throw new Error("Excel-läsaren är inte laddad; ladda om sidan eller använd CSV");
+    if (typeof XLSX === "undefined") throw Object.assign(new Error("Excel-läsaren är inte laddad; ladda om sidan eller använd CSV"), { temporary: true });
     const workbook = XLSX.read(buffer, { type: "array", cellDates: false });
     if (Parse.isOwnWorkbook(workbook.SheetNames)) throw new Error(Parse.OWN_EXPORT);
     for (const name of workbook.SheetNames) {
@@ -284,7 +284,14 @@
           parsed.warnings.forEach((w) => warnings.push(`${file.name}: ${w}`));
           added++;
           accepted.push(file.name);
-        } catch (error) { errors.push(`${file.name}: ${error.message}`); rejected.push(file.name); }
+        } catch (error) {
+          errors.push(`${file.name}: ${error.message}`);
+          // Ett läsfel eller en Excel-läsare som inte hunnit laddas är tillfälligt:
+          // mappimporten försöker igen vid nästa kontroll. Bara filer som
+          // faktiskt lästs och underkänts väntar tills de ändras.
+          const temporary = error?.temporary || ["NotReadableError", "NotFoundError", "AbortError"].includes(error?.name);
+          if (!temporary) rejected.push(file.name);
+        }
       }
       const outcome = [added ? `${added} nya exporter` : "", updated ? `${updated} uppdaterade exporter` : "", duplicates && !updated ? `${duplicates} redan i historiken` : ""].filter(Boolean).join(" · ") || "Inga exporter kunde läsas";
       if (!added && !updated) {

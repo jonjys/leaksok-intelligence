@@ -82,8 +82,9 @@
       .map((value) => ({ value, count: headerLine.split(value).length - 1 }))
       .sort((a, b) => b.count - a.count)[0].value;
     const rows = [];
-    // Som Excel: bara ett citattecken först i fältet inleder ett citerat fält.
-    // Ett citattecken mitt i ett fält är ett vanligt tecken.
+    // Som Excel: bara ett citattecken först i fältet inleder ett citerat fält
+    // (blanksteg före räknas inte, t.ex. `; "a;b"`). Ett citattecken mitt i
+    // ett fält är ett vanligt tecken.
     let row = [], value = "", quoted = false, fieldStart = true;
     for (let index = 0; index < source.length; index++) {
       const char = source[index];
@@ -98,7 +99,7 @@
         row.push(value);
         if (row.some((cell) => cell !== "")) rows.push(row);
         row = []; value = ""; fieldStart = true;
-      } else { value += char; fieldStart = false; }
+      } else { value += char; if (char !== " " && char !== "\t") fieldStart = false; }
     }
     row.push(value);
     if (row.some((cell) => cell !== "")) rows.push(row);

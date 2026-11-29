@@ -66,6 +66,8 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       backupAfterReset = await page.evaluate(() => LeakBackup.stringify(state));
       await page.evaluate(() => localStorage.removeItem('leaksok-intelligence-labels'));
       await page.reload(); await kit.unlock(page, null, '1234');
+      // Upplåsningen analyserar historiken efter att dialogen stängts.
+      await page.waitForFunction(() => state.files.length === 6 && state.byId.has('20000001'));
       assert.equal(await page.evaluate(() => state.labels['53843859'].type), undefined, 'Upplåsningen behåller automatisk bedömning');
       assert.equal(await page.evaluate(() => state.files.length), 6);
       assert.equal(await page.evaluate(() => state.byId.get('20000001').category), 'customer_side');

@@ -116,6 +116,8 @@ test("ett citattecken mitt i ett fält är ett vanligt tecken och sväljer inte 
   assert.equal(parsed.rows[9].id, "109");
   // Citat i början av ett fält fungerar som förut, även med dubblerade citattecken.
   assert.deepEqual(Parse.parseCsvRows('a;"b;c";d\n"x ""y""";2;3'), [["a", "b;c", "d"], ['x "y"', "2", "3"]]);
+  // Blanksteg före citattecknet: fältet är fortfarande citerat och kolumnerna förskjuts inte.
+  assert.deepEqual(Parse.parseCsvRows('a; "b;c"; d\n1,2'), [["a", " b;c", " d"], ["1,2"]]);
 });
 
 test("CSV läses som UTF-8 och annars som Windows-1252 (Excel på svensk Windows)", () => {
