@@ -142,11 +142,13 @@
         return { kind: "start", record: { ...record, attempt: { ...run, status: "running" } } };
       });
     },
-    async finishDailyReview(profileId, runId, report, message = "") {
+    // unauthorized: försöket stoppades av en ogiltig AI-session (401), så
+    // beskedet gäller inte längre när webbläsaren har aktiverats igen.
+    async finishDailyReview(profileId, runId, report, message = "", unauthorized = false) {
       return (await updateDaily(profileId, record => {
         if (record.attempt?.id !== runId) return { record };
         return { record: { ...record, ...(report ? { report } : {}), attempt: {
-          ...record.attempt, status: report ? "done" : "failed", message,
+          ...record.attempt, status: report ? "done" : "failed", message, ...(unauthorized ? { unauthorized: true } : {}),
         } } };
       })).record;
     },

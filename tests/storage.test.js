@@ -139,6 +139,19 @@ test("Rensa efter ett misslyckat försök startar ingen automatisk omkörning sa
   assert.equal((await storage.reserveDailyReview("p", { ...run, id: "manual", startedAt: 900000 }, true)).kind, "start");
 });
 
+test("ett försök som stoppades av en ogiltig AI-session märks, nästa försök gör det inte", async () => {
+  const fake = fakeIndexedDB(), storage = load(fake);
+  const run = { id: "first", day: "2026-11-09", exportKey: "k", startedAt: 1000 };
+  await storage.reserveDailyReview("p", run);
+  const failed = await storage.finishDailyReview("p", run.id, null, "Aktivera AI på den här enheten först.", true);
+  assert.equal(failed.attempt.unauthorized, true);
+  const retry = await storage.reserveDailyReview("p", { ...run, id: "retry", startedAt: 900000 }, true);
+  assert.equal(retry.kind, "start");
+  assert.equal(retry.record.attempt.unauthorized, undefined);
+  const offline = await storage.finishDailyReview("p", "retry", null, "Ingen anslutning");
+  assert.equal(offline.attempt.unauthorized, undefined);
+});
+
 test("en dagsjournal sparad av en äldre version läses som förut", async () => {
   const fake = fakeIndexedDB(), storage = load(fake);
   fake.data.set("p::daily-ai", { auto: true });

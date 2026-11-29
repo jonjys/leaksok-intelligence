@@ -222,6 +222,13 @@
     if (workspace()?.profileId !== profile || generation !== epoch) return;
     owner = profile; journal = value;
   }
+  // Ett försök som stoppades av en utgången session (401) ber om aktivering.
+  // När AI är aktiverat igen gäller inte det beskedet längre.
+  function attemptMessage() {
+    const attempt = journal.attempt;
+    if (attempt?.unauthorized && config?.authenticated) return 'Körningen slutfördes inte. Försök igen manuellt.';
+    return attempt?.message || '';
+  }
   function dailyDisposition(s) {
     const day = ReviewPlan.dayKey(), key = exportKey(s);
     if (journal.report?.exportKey === key) return 'cached';
@@ -303,7 +310,7 @@
       : active.message ? active.message
       : used && journal.report ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
       : used ? 'Dagens AI-plan är redan gjord och rensades med de importerade filerna. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
-      : disposition === 'retry' ? journal.attempt?.message || 'Körningen slutfördes inte. Försök igen manuellt.'
+      : disposition === 'retry' ? attemptMessage() || 'Körningen slutfördes inte. Försök igen manuellt.'
       : config && !config.configured ? 'AI är inte aktiverad på servern. Kontrollera serverns inställningar.'
       : !config ? 'Kontrollerar AI-anslutningen…'
       : daily && journal.report && !currentPlan ? `Planen nedan gjordes ${journal.report.day} på ett tidigare underlag. Dagens granskning är inte körd än.`
@@ -373,7 +380,7 @@
       if (error.status === 401 && config) config.authenticated = false;
       const message = error.name === 'AbortError' ? 'Granskningen avbröts. Du kan försöka igen manuellt.' : error.message;
       if (reserved) {
-        try { adopt(profile, generation, await root.LeakStorage.finishDailyReview(profile, run.id, null, message)); }
+        try { adopt(profile, generation, await root.LeakStorage.finishDailyReview(profile, run.id, null, message, error.status === 401)); }
         catch { /* retain the reservation; do not silently retry */ }
       }
       if (active?.kind === 'daily' && generation === epoch) active.message = message;
@@ -532,7 +539,7 @@
       report: report ? { examined: report.examined, selected: report.selected, exportDate: report.exportDate, createdAt: report.createdAt } : null,
       summary: planExport && report.result ? report.result.review.summary || '' : '',
       ranking, traceable: ranking.filter(r => r.traceable).length, actionable,
-      message: mine ? journal.attempt?.message || '' : '',
+      message: mine ? attemptMessage() : '',
     };
   }
   // Uttryckligt val från fältläget: kör dagens granskning nu (högst en plan per

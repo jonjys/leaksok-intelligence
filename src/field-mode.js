@@ -185,10 +185,10 @@
         ${actions ? `<div class="today-ai-actions">${actions}</div>` : ""}
       </section>`;
     let html = "";
-    if (!ai.authenticated) {
-      html = head("AI · Claude", "Låt AI räkna fram dagens ordning", "Efter varje ny export går regelmotorn igenom alla mätare här på telefonen och Claude rangordnar de mest relevanta med spårbara belägg. Adresser och serienummer skickas inte.",
-        button("ai-open", "Aktivera AI", "dark"));
-    } else if (ai.phase === "running") {
+    // En sparad plan behöver ingen AI-session: den visas även när sessionen har
+    // gått ut eller du har loggat ut. Aktivering erbjuds bara där en ny
+    // granskning behövs.
+    if (ai.phase === "running") {
       html = head("AI · räknar", "Claude granskar dagens signaler…", `${num(ai.examined)} mätare genomgångna lokalt. Ordningen dyker upp här när den är klar.`);
     } else if (ai.phase === "ranked") {
       const r = ai.report;
@@ -209,7 +209,10 @@
         button("ai-open", "Visa sparad plan"));
     } else if (ai.phase === "failed") {
       html = head("AI · avbröts", "Granskningen slutfördes inte", clip(ai.message || "Försök igen när du har täckning.", 160),
-        ai.exportIsToday ? button("ai-run", "Försök igen", "dark") : "");
+        !ai.authenticated ? button("ai-open", "Aktivera AI igen") : ai.exportIsToday ? button("ai-run", "Försök igen", "dark") : "");
+    } else if (!ai.authenticated) {
+      html = head("AI · Claude", "Låt AI räkna fram dagens ordning", "Efter varje ny export går regelmotorn igenom alla mätare här på telefonen och Claude rangordnar de mest relevanta med spårbara belägg. Adresser och serienummer skickas inte.",
+        button("ai-open", "Aktivera AI", "dark"));
     } else if (ai.auto && ai.exportIsToday) {
       html = head("AI · automatisk", "Claude startar strax", "Den automatiska granskningen körs när appen är öppen efter dagens import.", button("ai-run", "Kör nu", "dark"));
     } else if (ai.auto) {
