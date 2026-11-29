@@ -180,6 +180,54 @@ const nextDay = (last, day) => {
     assert.equal(await page.locator('.today-ai button').count(), 0);
     await context.close();
 
+    // 5. Ett anrop som aldrig svarar avbryts efter klientens tidsgräns och kan
+    //    göras om; utan nät visas ett svenskt fel, inte webbläsarens.
+    const offline = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Europe/Stockholm' });
+    const tab = await offline.newPage();
+    watch(tab);
+    await tab.clock.install({ time: new Date('2026-11-09T12:00:00Z') });
+    await kit.routeExternal(tab);
+    let network = 'hang';
+    const held = [];
+    await tab.route('**/api/ai-review', route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (network === 'hang') { held.push(route); return undefined; }
+      return route.abort('internetdisconnected');
+    });
+    await tab.goto('http://127.0.0.1:4197/');
+    await kit.unlock(tab, 'Utan nat');
+    await kit.importFiles(tab, files);
+    await tab.waitForFunction(() => state.meters.length === 42);
+    const posts = wire.length;
+    await tab.locator('#dailyButton').click();
+    await tab.waitForSelector('#aiDialog[open] #aiLoginForm:not([hidden])');
+    await tab.locator('#aiAccessCode').fill(code);
+    await tab.locator('#aiLogin').click();
+    await until(() => held.length === 1, 'Granskningen skickades inte');
+    assert.equal(await tab.evaluate(() => LeakAI.status().phase), 'running');
+    await tab.clock.fastForward(155000);
+    await tab.waitForTimeout(300);
+    assert.equal(await tab.evaluate(() => LeakAI.status().phase), 'running', 'Inom serverns 150 s väntar klienten');
+    dialog = await dialogState(tab);
+    assert.equal(dialog.run, 'Kör dagens granskning', 'Ingen Försök igen medan anropet fortfarande pågår');
+    assert.equal(dialog.runDisabled, true);
+    await tab.clock.fastForward(7000);
+    await tab.waitForFunction(() => LeakAI.status().phase === 'failed');
+    dialog = await dialogState(tab);
+    assert.match(dialog.status, /svarade inte i tid/);
+    assert.equal(dialog.run, 'Försök igen');
+    assert.equal(dialog.runDisabled, false);
+    network = 'offline';
+    await tab.locator('#aiRun').click();
+    await tab.waitForFunction(() => /anslutning/.test(document.getElementById('aiStatus').textContent));
+    const failed = await journal(tab);
+    assert.equal(failed.attempt, 'failed');
+    assert.match(failed.message, /^Ingen anslutning till AI-tjänsten/);
+    assert.doesNotMatch((await dialogState(tab)).status, /Failed to fetch/);
+    assert.equal(wire.length, posts + 2);
+    await Promise.all(held.map(route => route.abort().catch(() => {})));
+    await offline.close();
+
     assert.deepEqual(errors, []);
     console.log('AI daily PASS: lock and clear wait for a paid review, stale plan offers no worklist button, next day offers today\'s run with its payload, clearing files keeps the day\'s spend, timeout and offline end in Swedish errors.');
   } finally { await browser.close(); server.close(); }

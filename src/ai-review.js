@@ -168,15 +168,36 @@
     if(data.review.removedReferences)node('p',`${number(data.review.removedReferences)} ${data.review.removedReferences===1?'ogiltig belägghänvisning ströks':'ogiltiga belägghänvisningar ströks'} ur Claudes svar. Resten av planen är oförändrad.`,container,'small');
     node('p',`${data.model} · ${new Date(data.createdAt).toLocaleString('sv-SE')} · ${data.usage.inputTokens+data.usage.outputTokens} token${data.cached?' · återanvänt svar':''} · ${data.evidence.algorithmVersion} · ${data.promptVersion}`,container,'small');
   }
+  // Servern avbryter efter högst 150 s (maxDuration). Ett anrop som inte har
+  // svarat efter 160 s kommer inte att göra det: avbryt, så att fliken inte
+  // fastnar i "granskar" och granskningen kan göras om.
+  const REQUEST_TIMEOUT = 160000;
   async function request(url, options = {}) {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
-    const body = await response.json().catch(() => null);
-    if (!response.ok || !body) {
-      const error = Error(body?.error || 'AI-tjänsten kunde inte nås.');
-      error.status = response.status;
-      throw error;
+    const outer = options.signal, controller = new AbortController();
+    let late = false;
+    const stop = () => controller.abort();
+    const timer = setTimeout(() => { late = true; stop(); }, REQUEST_TIMEOUT);
+    if (outer?.aborted) stop(); else outer?.addEventListener('abort', stop);
+    try {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options, signal: controller.signal });
+      const body = await response.json().catch(() => null);
+      if (late || outer?.aborted) throw Error('aborted');
+      if (!response.ok || !body) {
+        const error = Error(body?.error || 'AI-tjänsten kunde inte nås.');
+        error.status = response.status;
+        throw error;
+      }
+      return body;
+    } catch (error) {
+      if (error.status) throw error;
+      if (late) throw Error('AI-tjänsten svarade inte i tid. Försök igen.');
+      if (outer?.aborted) { const aborted = Error('Granskningen avbröts.'); aborted.name = 'AbortError'; throw aborted; }
+      // Webbläsarens egna nätfel ("Failed to fetch", "Load failed") är engelska.
+      throw Error('Ingen anslutning till AI-tjänsten. Försök igen när du har täckning.');
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', stop);
     }
-    return body;
   }
   const post = (url, body, signal) => request(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
@@ -277,7 +298,7 @@
     $('aiData').hidden = !active.plan.meters.length || used;
     $('aiRun').hidden = !(config?.authenticated || (daily && !active.plan.meters.length)) || ['done','cached'].includes(disposition) || Boolean(active.result && !daily);
     $('aiRun').disabled = busy || sessionBusy || !s || s.importing;
-    $('aiRun').textContent = disposition === 'retry' ? 'Försök igen' : daily ? 'Kör dagens granskning' : 'Granska urvalet';
+    $('aiRun').textContent = disposition === 'retry' && !operation ? 'Försök igen' : daily ? 'Kör dagens granskning' : 'Granska urvalet';
     const status = busy ? (operation?.kind === 'selection' ? 'AI granskar urvalet…' : 'AI går igenom dagens prioriterade signaler…')
       : active.message ? active.message
       : used && journal.report ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
