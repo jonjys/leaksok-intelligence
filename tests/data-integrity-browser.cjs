@@ -4,7 +4,8 @@ const kit = require('./browser-kit.cjs');
 const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
 
 // Data som inte får gå förlorad eller dubbleras: återställning till automatisk
-// bedömning och säkerhetskopia mot kompletterad export.
+// bedömning, säkerhetskopia mot kompletterad export, LeakSöks egen Excel och
+// Windows-1252-CSV.
 (async () => {
   const server = await kit.startServer(4196);
   const browser = await chromium.launch();
@@ -13,14 +14,6 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
     await page.waitForSelector('#restoreDialog[open]'); await page.locator('#restoreApply').click();
     await page.waitForFunction(() => !state.importing && !document.getElementById('restoreDialog').open);
   };
-  const spy = page => page.evaluate(() => {
-    window.__calls = { prepare: 0, parseTable: 0 };
-    for (const [object, key] of [[LeakEngine, 'prepare'], [LeakParse, 'parseTable']]) {
-      const original = object[key];
-      object[key] = (...args) => { window.__calls[key]++; return original(...args); };
-    }
-  });
-  const calls = page => page.evaluate(() => ({ ...window.__calls }));
   try {
     const exports = buildDailyExports({ meters: 60, days: 6 });
     const csv = exports.map(f => ({ name: f.name, text: toCsv(f.rows) }));
@@ -69,11 +62,34 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       assert.equal(await page.evaluate(() => state.files.length), 6);
       assert.equal(await page.evaluate(() => state.byId.get('20000001').category), 'customer_side');
 
+      // 4. LeakSöks egen arbetslista (Excel och kopierad text) är ingen export.
+      const own = await page.evaluate(async () => {
+        const meters = state.meters.slice(0, 3), exportedAt = new Date(2026, 8, 30);
+        const bytes = await LeakXlsx.write(LeakFieldExport.buildWorkbook(meters, { labels: state.labels, exportedAt, sort: 'priority' }));
+        const copied = ['Adress\tSerienummer\tStatus\tSenast avläst\tSenaste värde\tHuvudorsak\tRekommenderad kontroll\tKommentar',
+          ...meters.map(m => [m.address, m.serial, m.status, '30 sep 2026', m.latest.value, m.summary, m.action, ''].join('\t'))].join('\n');
+        const result = await LeakApp.handleFiles([
+          new File([bytes], LeakFieldExport.fileName(exportedAt, 3)),
+          new File([bytes], 'arbetslista till Kalle.xlsx'),
+          new File([copied], 'kopierad arbetslista 2026-09-30.csv'),
+        ]);
+        return { files: state.files.length, errors: result.errors, log: document.getElementById('importLogEntries').textContent };
+      });
+      assert.equal(own.files, 6, 'LeakSöks egen Excel läggs inte till som export');
+      assert.equal(own.errors.length, 3);
+      for (const error of own.errors) assert.match(error, /LeakSöks egen arbetslista/);
+
+      // 5. CSV sparad i Excel på svensk Windows (Windows-1252).
+      const ansi = buildDailyExports({ meters: 60, days: 7, end: '2026-09-30' }).at(-1);
+      await page.locator('#fileInput').setInputFiles({ name: ansi.name, mimeType: 'text/csv', buffer: Buffer.from(toCsv(ansi.rows), 'latin1') });
+      await page.waitForFunction(() => !state.importing);
+      assert.equal(await page.evaluate(() => state.files.length), 7, 'Windows-1252-CSV importeras');
+      assert.equal(await page.evaluate(() => state.meters.filter(m => m.address.includes('\uFFFD')).length), 0);
       assert.deepEqual(errors, []);
       await context.close();
     }
 
-    // 4. En ny profil: facit som återställts till automatisk
+    // 6. En ny profil: facit som återställts till automatisk
     // bedömning följer med säkerhetskopian.
     {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -87,6 +103,6 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       await context.close();
     }
 
-    console.log('Data integrity PASS: reset to automatic survives backup, unlock and a new profile; stale export copies are not restored.');
+    console.log('Data integrity PASS: reset to automatic survives backup, unlock and a new profile; stale export copies are not restored; own Excel is rejected; Windows-1252 CSV imports.');
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

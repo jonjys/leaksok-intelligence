@@ -131,3 +131,15 @@ test("CSV läses som UTF-8 och annars som Windows-1252 (Excel på svensk Windows
   assert.equal(Parse.decodeCsv(utf8.buffer), text);
   assert.equal(Parse.decodeCsv(Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8])).replace(/^﻿/, ""), text);
 });
+
+test("LeakSöks egen arbetslista avvisas som import med tydligt besked", () => {
+  const own = [["Adress", "Serienummer", "Status", "Senast avläst", "Senaste värde", "Förändring sedan föreg. avläsning", "Huvudorsak", "Rekommenderad kontroll"], ["STORGATAN 1 TUMBA", "123", "MISSTÄNK", "2026-09-29", 12, 3, "Ny nivå", "Lyssna"]];
+  assert.throws(() => Parse.parseTable(own, { name: "Leaksok-Arbetslista-2026-09-30-1-matare.xlsx" }), /LeakSöks egen arbetslista/);
+  const analysis = [["Adress", "Serienummer", "Område", "Status", "Senaste avläsning", "Senaste värde", "Jämförelsenivå"], ["STORGATAN 1 TUMBA", "123", "TUMBA", "MISSTÄNK", "2026-09-29 04:00", 12, 9]];
+  assert.throws(() => Parse.parseTable(analysis, { name: "analys.xlsx" }), /LeakSöks egen arbetslista/);
+  assert.equal(Parse.isOwnWorkbook(["Arbetslista", "Analysunderlag", "Definitioner"]), true);
+  assert.equal(Parse.isOwnWorkbook(["Filtrerade mätare"]), false);
+  // En Kamstrup-export påverkas inte.
+  const kamstrup = [["Serienummer", "Adress", "Område", "Senaste avläsning", "Senaste värde", "Genomsnittsvärde", "Maxvärde", "Infokod"], ["123", "STORGATAN 1 TUMBA", "TUMBA", "2026-09-29 04:00", 12, 9, 15, ""]];
+  assert.equal(Parse.parseTable(kamstrup, { name: "x 2026-09-29.csv" }).rows.length, 1);
+});

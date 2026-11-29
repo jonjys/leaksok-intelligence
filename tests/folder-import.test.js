@@ -55,3 +55,10 @@ test('en fil som inte kan öppnas blockerar inte de andra exporterna', async t =
   assert.equal(s.calls, 1); assert.equal(s.stored.seen['good.csv'], '100:10');
   assert.equal(s.importer.getStatus().phase, 'error'); assert.match(s.importer.getStatus().message, /locked.xlsx/);
 });
+test('LeakSöks egna nedladdningar i mappen läses inte som exporter', async t => {
+  const s = setup(t);
+  for (const f of [file('good.csv'), file('Leaksok-Arbetslista-2026-09-30-15-matare.xlsx'), file('leaksok-arbetslista.csv')]) s.files.set(f.name, f);
+  await s.importer.open('p'); await s.importer.connect();
+  assert.equal(s.calls, 1); assert.deepEqual(Object.keys(s.stored.seen), ['good.csv']);
+  assert.equal(s.importer.getStatus().phase, 'connected');
+});

@@ -113,6 +113,13 @@
     catch { return new TextDecoder("windows-1252").decode(bytes); }
   }
 
+  // LeakSöks egen Excel (arbetslista, analysunderlag eller kopierad lista)
+  // har Adress, Serienummer och Senaste värde men är ingen Kamstrup-export.
+  const OWN_SHEETS = ["arbetslista", "analysunderlag"];
+  const OWN_COLUMNS = ["huvudorsak", "rekommenderad kontroll", "jämförelsenivå"];
+  const OWN_EXPORT = "filen är LeakSöks egen arbetslista, inte en Kamstrup-export";
+  const isOwnWorkbook = (sheetNames) => (sheetNames || []).some((name) => OWN_SHEETS.includes(cleanText(name).toLowerCase()));
+
   function findHeaderIndex(rows) {
     for (let i = 0; i < Math.min(rows.length, 60); i++) {
       const cells = (rows[i] || []).map((value) => String(value ?? "").toLowerCase());
@@ -194,6 +201,7 @@
     const rows = Array.isArray(table) ? table : [];
     const headerIndex = findHeaderIndex(rows);
     if (headerIndex < 0) throw new Error("hittade ingen rubrikrad med Serienummer/Adress och Senaste värde");
+    if (rows[headerIndex].some((cell) => OWN_COLUMNS.includes(cleanText(cell).toLowerCase()))) throw new Error(OWN_EXPORT);
     const col = mapColumns(rows[headerIndex]);
     if (col.current < 0 || (col.serial < 0 && col.address < 0)) {
       throw new Error("Kamstrup-kolumnerna Serienummer/Adress/Senaste värde saknas");
@@ -273,6 +281,6 @@
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }
 
-  return { DISTRICTS, districtOf, parseNumber, parseDate, fromExcelSerial, dateFromFileName, parseCsvRows, decodeCsv, findHeaderIndex, mapColumns, parseTable, areaOf, cleanText, normalizeAddressId, localDate };
+  return { DISTRICTS, districtOf, parseNumber, parseDate, fromExcelSerial, dateFromFileName, parseCsvRows, decodeCsv, OWN_EXPORT, isOwnWorkbook, findHeaderIndex, mapColumns, parseTable, areaOf, cleanText, normalizeAddressId, localDate };
 }));
 

@@ -235,6 +235,7 @@
   function tableFromWorkbook(buffer) {
     if (typeof XLSX === "undefined") throw new Error("Excel-läsaren är inte laddad; ladda om sidan eller använd CSV");
     const workbook = XLSX.read(buffer, { type: "array", cellDates: false });
+    if (Parse.isOwnWorkbook(workbook.SheetNames)) throw new Error(Parse.OWN_EXPORT);
     for (const name of workbook.SheetNames) {
       const table = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: null, raw: true });
       if (Parse.findHeaderIndex(table) >= 0) return table;

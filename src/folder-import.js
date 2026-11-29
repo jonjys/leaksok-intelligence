@@ -5,7 +5,10 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   root.LeakFolderImport = api;
 }(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  const eligible = (file) => /\.(xlsx|xls|csv)$/i.test(file.name) && !file.name.startsWith("~$") && file.size > 0;
+  // Excels tillfälliga ~$-filer och LeakSöks egna nedladdningar (Leaksok-…)
+  // är inga Kamstrup-exporter, även när de ligger i samma mapp.
+  const exportName = (name) => /\.(xlsx|xls|csv)$/i.test(name) && !name.startsWith("~$") && !/^leaksok-/i.test(name);
+  const eligible = (file) => exportName(file.name) && file.size > 0;
   const fingerprint = (file) => `${file.size}:${file.lastModified}`;
 
   function create({ storage, pickDirectory, onFiles, onStatus = () => {}, isReady = () => true, intervalMs = 60000 }) {
@@ -32,7 +35,7 @@
         const pending = [], unreadable = [];
         for await (const entry of current.handle.values()) {
           if (!valid() || !isReady()) return;
-          if (entry.kind !== "file" || !/\.(xlsx|xls|csv)$/i.test(entry.name) || entry.name.startsWith("~$")) continue;
+          if (entry.kind !== "file" || !exportName(entry.name)) continue;
           try {
             const file = await entry.getFile();
             if (eligible(file) && current.seen[file.name] !== fingerprint(file)) pending.push(file);

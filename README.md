@@ -29,7 +29,7 @@ En exports nyckel är namn, datum, antal rader och revision. Om två exporter de
 
 ## Automatisk mappimport
 
-Välj **Mer → Anslut mapp → Välj exportmapp** i Chrome eller Edge på dator. Spara Kamstrups exporter direkt i den mappen. LeakSök läser nya och ändrade `.xlsx/.xls/.csv` varje minut medan appen är synlig, öppen och upplåst, samt när du återvänder till appen. Undermappar, tomma filer och Excels tillfälliga `~$`-filer läses inte. Appen hämtar inte exporter från Kamstrup och kör inte när sidan är stängd.
+Välj **Mer → Anslut mapp → Välj exportmapp** i Chrome eller Edge på dator. Spara Kamstrups exporter direkt i den mappen. LeakSök läser nya och ändrade `.xlsx/.xls/.csv` varje minut medan appen är synlig, öppen och upplåst, samt när du återvänder till appen. Undermappar, tomma filer, Excels tillfälliga `~$`-filer och LeakSöks egna nedladdningar (`Leaksok-…`) läses inte. Appen hämtar inte exporter från Kamstrup och kör inte när sidan är stängd.
 
 Anslutningen och behandlade filers namn, storlek och ändringstid sparas med den lokala profilen. Oförändrade filer läses inte om. Dubbletter räknas inte dubbelt; ändrade metadata som infokoder, referensvärden och rang uppdateras även om själva avläsningen är oförändrad. En fil kvitteras först efter lyckad import och lagring. Oläsbara filer och misslyckad lagring visas och kan försöka igen.
 
@@ -41,7 +41,7 @@ Om webbläsaren behöver läsbehörighet igen visas **Tillåt läsning**. Mappen
 
 **Adress och markeringar på kartan:** varje plupp kommer från mätarens adress, inte GPS-fält eller vattenmätarens fysiska placering. Markerade mätare ligger kvar på kartan när flik, sökning, område eller sida ändras. Ett klick på en adress, även i arbetslistan, fokuserar den adressen. Om flera adresser är markerade zoomas utsnittet ut så att deras pluppar ryms samtidigt som den valda adressen ligger i centrum. **Visa alla träffar** omfattar både nuvarande träffar och kvarvarande markeringar. **Avmarkera** släpper de kvarvarande markeringarna.
 
-1. **Anslut mapp** för återkommande import, eller **＋ Importera Excel** – en eller flera `.xlsx/.xls/.csv`. Tidigare historik behålls; samma fil två gånger räknas som dubblett.
+1. **Anslut mapp** för återkommande import, eller **＋ Importera Excel** – en eller flera `.xlsx/.xls/.csv`. Tidigare historik behålls; samma fil två gånger räknas som dubblett. CSV kan vara UTF-8 eller Windows-1252, som när Excel på svensk Windows sparar CSV. LeakSöks egen arbetslista är ingen export och avvisas med ett besked i importloggen.
 2. **Morgonöversikten** visar senaste exportens tid, hur många som lästs av senaste dygnet och dagens nya signaler.
 3. **Nytt i dag**, **Åk ut**, **Misstänk** och **Alla mätare** ligger överst. Övriga listor, till exempel **Efter mätare**, **Bevaka**, **Aktiva läckor** och **Lagade**, finns under **Fler listor**.
 4. I **Karta** ligger en egen rullande mätarlista till vänster om kartan. Vänstermenyn fälls ut ovanpå arbetsytan vid hovring eller tangentbordsfokus. Klicka på en adress för att zooma till den valda pluppen och visa en kompakt graf: bredvid kartan på stora skärmar, under den på mindre skärmar. X stänger grafpanelen. Övriga pluppar finns kvar och **Visa alla träffar** visar hela sökurvalet. **Lista** visar en tabell; klick öppnar grafen i en separat dialog. På telefon staplas panelerna och listan visas som kort. **i** fäller ut underlaget. Klick på **Nivå** växlar mellan högst och lägst först.
@@ -162,7 +162,7 @@ node tests/download-browser.cjs      # Chromium: exakt exporturval över sidor, 
 node tests/legacy-browser.cjs        # Chromium: gammal profil, XLSX-datum, ett års historik
 node tests/layout-browser.cjs        # Chromium: 1366–3440 px, mobil, storleksbyte, kompakt grafpanel
 node tests/import-source-browser.cjs # Chromium: mappimport, ändrade infokoder, omladdning och full återställning
-node tests/data-integrity-browser.cjs # Chromium: återställd automatisk bedömning och kompletterad export mot säkerhetskopia
+node tests/data-integrity-browser.cjs # Chromium: säkerhetskopia, egen arbetslista och Windows-1252-CSV
 ```
 
 Webbläsartesterna kräver Playwright. `LEAKSOK_VENDOR=<mapp>` kan peka på lokala kopior av CDN-filerna vid körning utan nät.
