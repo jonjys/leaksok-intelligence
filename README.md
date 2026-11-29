@@ -35,7 +35,7 @@ Anslutningen och behandlade filers namn, storlek och ändringstid sparas med den
 
 Om webbläsaren behöver läsbehörighet igen visas **Tillåt läsning**. Mappen läses bara; inget skrivs till den. **Koppla från** behåller historiken. Rensning av importer stoppar även mappimporten. På mobil och i webbläsare utan mappstöd fungerar vanlig flerfilsimport och dra-och-släpp.
 
-**Mer → Säkerhetskopiera hela arbetsytan** sparar historik, beslut, kommentarer och arbetslista i en versionerad JSON-fil. **Återställ säkerhetskopia** validerar filen och visar innehållets antal innan den läggs till. Befintliga exporter behålls, dubbletter undviks och nyare beslut, kommentarer och synlighetsändringar jämförs separat. Äldre beslutskopior stöds också. Profilkod och mappbehörigheter ingår inte. Återställningen lagras i en transaktion innan arbetsytan byts.
+**Mer → Säkerhetskopiera hela arbetsytan** sparar historik, beslut, kommentarer och arbetslista i en versionerad JSON-fil. **Återställ säkerhetskopia** validerar filen och visar innehållets antal innan den läggs till. Befintliga exporter behålls, dubbletter undviks och nyare beslut, kommentarer och synlighetsändringar jämförs separat. En export känns igen som vid import, på exportdatum, antal rader och avläsningar. Har den kompletterats efter säkerhetskopian, till exempel med en infokod, behålls den nyare versionen. **Ta bort manuellt beslut** sparas med tid, så ett äldre beslut i en säkerhetskopia eller i det inbyggda facit tar inte tillbaka platsen. Äldre beslutskopior stöds också. Profilkod och mappbehörigheter ingår inte. Återställningen lagras i en transaktion innan arbetsytan byts.
 
 ## Morgonflöde
 
@@ -162,6 +162,7 @@ node tests/download-browser.cjs      # Chromium: exakt exporturval över sidor, 
 node tests/legacy-browser.cjs        # Chromium: gammal profil, XLSX-datum, ett års historik
 node tests/layout-browser.cjs        # Chromium: 1366–3440 px, mobil, storleksbyte, kompakt grafpanel
 node tests/import-source-browser.cjs # Chromium: mappimport, ändrade infokoder, omladdning och full återställning
+node tests/data-integrity-browser.cjs # Chromium: återställd automatisk bedömning och kompletterad export mot säkerhetskopia
 ```
 
 Webbläsartesterna kräver Playwright. `LEAKSOK_VENDOR=<mapp>` kan peka på lokala kopior av CDN-filerna vid körning utan nät.

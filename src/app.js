@@ -951,8 +951,10 @@
       for (const key of DECISION_FIELDS) delete existing[key];
       const incident = type === "repaired" && ["leak", "repaired"].includes(before[id]?.type)
         ? Object.fromEntries(["confirmedDate", "confirmedDateUncertain", "lineType", "mapMarks"].filter((k) => before[id][k] !== undefined).map((k) => [k, before[id][k]])) : {};
+      // Automatisk bedömning är också ett beslut med tid: annars vinner ett
+      // äldre beslut i en säkerhetskopia, i localStorage eller i facit.
       const next = type === "auto"
-        ? (() => { delete existing.type; delete existing.at; delete existing.source; return existing; })()
+        ? (() => { delete existing.type; existing.at = now; existing.source = "fältbeslut"; return existing; })()
         : { ...existing, ...incident, ...fields, type, at: now, source: "fältbeslut", address: m?.address || existing.address, serial: m?.serial || existing.serial };
       if (type === "ignored") delete next.hidden;
       if (type !== "auto" && !next.notedDate && !["leak", "repaired"].includes(type)) next.notedDate = today();

@@ -21,7 +21,7 @@
     }
     return { files: data.files || [], labels: data.labels, tripList: data.tripList };
   }
-  const time = (value) => Date.parse(value || "") || 0;
+  const time = (value) => (value instanceof Date ? value.getTime() : Date.parse(value || "")) || 0;
   function mergeLabel(current, incoming) {
     if (!current) return incoming;
     const result = { ...(time(incoming.at) >= time(current.at) ? incoming : current) };
@@ -33,13 +33,26 @@
     }
     return result;
   }
-  const fileKey = (f) => JSON.stringify([f.name, new Date(f.exportDate).toISOString(), f.rows.map(row => Object.fromEntries(Object.keys(row).filter(key => key !== "exportDate" && row[key] !== undefined).sort().map(key => [key, key === "readAt" && row[key] != null ? new Date(row[key]).toISOString() : row[key]])))]);
+  // Samma export känns igen som vid import: exportdatum, antal rader och
+  // avläsningarnas avtryck. LeakComparison laddas efter den här filen i
+  // webbläsaren och hämtas därför först vid anropet.
+  const comparison = () => globalThis.LeakComparison || (typeof require === "function" ? require("./comparison.js") : null);
+  const readings = (rows) => rows.map((row) => ({ id: row.id, readAt: row.readAt == null ? null : new Date(row.readAt), current: row.current }));
   function merge(current, incoming) {
-    const files = [...current.files], seen = new Set(files.map(fileKey));
+    const files = [...current.files], fingerprints = new Map();
+    const sameShape = (a, b) => time(a.exportDate) === time(b.exportDate) && a.rows.length === b.rows.length;
+    const fingerprint = (file) => {
+      if (!fingerprints.has(file)) fingerprints.set(file, comparison().fingerprint(readings(file.rows)));
+      return fingerprints.get(file);
+    };
     for (const file of incoming.files) {
-      const key = fileKey(file);
-      if (!seen.has(key)) { files.push(file); seen.add(key); }
+      const index = files.findIndex((existing) => sameShape(existing, file) && fingerprint(existing) === fingerprint(file));
+      if (index < 0) { files.push(file); continue; }
+      // En export som kompletterats efter säkerhetskopian har högre revision.
+      // Den nyare kopian behålls; en äldre läggs aldrig till bredvid.
+      if ((file.revision || 0) > (files[index].revision || 0)) files[index] = file;
     }
+    files.sort((a, b) => time(a.exportDate) - time(b.exportDate) || String(a.name).localeCompare(String(b.name)));
     const labels = { ...current.labels };
     for (const [id, label] of Object.entries(incoming.labels)) {
       Object.defineProperty(labels, id, { value: mergeLabel(Object.hasOwn(labels, id) ? labels[id] : null, label), enumerable: true, configurable: true, writable: true });
