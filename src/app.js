@@ -994,6 +994,14 @@
   function setComment(id, text) {
     state.labels[id] = { ...(state.labels[id] || {}), comment: text, commentAt: new Date().toISOString() };
     persist();
+    // Samma mätare kan ha en öppen kommentarsruta på flera ställen: utfälld
+    // rad, Stor graf och arbetslistan. De visar nu den sparade texten, så en
+    // senare ändring där bygger på den och skriver inte över den med en äldre.
+    for (const area of document.querySelectorAll("textarea[data-comment]")) {
+      if (area === document.activeElement) continue;
+      const owner = area.closest("tr[data-detail]")?.dataset.detail ?? area.closest("#chartDialogDetail")?.dataset.id ?? area.closest("tr[data-id]")?.dataset.id;
+      if (owner === id && area.value !== text) area.value = text;
+    }
   }
 
   function openDecision(ids, type) {

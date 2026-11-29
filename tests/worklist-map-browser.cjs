@@ -74,6 +74,27 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
         assert.equal(await page.evaluate(()=>state.marked.size),0,'Töm listan släpper markeringarna');
         assert.equal(await page.evaluate(()=>state.focusId),'');
 
+        // En kommentar sparad i Stor graf eller i arbetslistan skrivs inte över av
+        // en utfälld rad som visar en äldre kommentar.
+        await page.evaluate(()=>LeakApp.setList('all',null,'list'));
+        const id=await page.locator('#rows tr.row').first().getAttribute('data-id');
+        await page.locator(`#rows tr.row[data-id="${id}"] [data-act="expand"]`).click();
+        const rowComment=page.locator(`#rows tr[data-detail="${id}"] [data-comment]`);
+        await rowComment.fill('A');await rowComment.blur();
+        await page.locator(`#rows tr[data-detail="${id}"] [data-act="chart"]`).click();
+        await page.locator('#chartDialogDetail [data-comment]').fill('B från dialogen');
+        await page.locator('#chartDialogDetail [data-comment]').blur();
+        await page.locator('#chartDialog [data-close]').first().click();
+        assert.equal(await rowComment.inputValue(),'B från dialogen','Raden visar kommentaren från Stor graf');
+        await rowComment.fill(`${await rowComment.inputValue()} + tillägg`);await rowComment.blur();
+        assert.equal(await page.evaluate(id=>state.labels[id].comment,id),'B från dialogen + tillägg');
+        await page.evaluate(id=>LeakApp.addToWorklist([id]),id);
+        await page.locator('#openWorklist').click();
+        await page.locator(`#worklistDialog tr[data-id="${id}"] [data-comment]`).fill('C från arbetslistan');
+        await page.locator(`#worklistDialog tr[data-id="${id}"] [data-comment]`).blur();
+        await page.locator('#worklistDialog [data-act="close"]').click();
+        assert.equal(await rowComment.inputValue(),'C från arbetslistan','Raden visar kommentaren från arbetslistan');
+        assert.equal(await page.evaluate(id=>state.labels[id].comment,id),'C från arbetslistan');
       }
       fs.mkdirSync('test-results',{recursive:true});
       await page.screenshot({path:`test-results/worklist-map-${viewport.width}.png`});
