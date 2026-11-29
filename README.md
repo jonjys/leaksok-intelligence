@@ -31,7 +31,7 @@ En exports nyckel är namn, datum, antal rader och revision. Om två exporter de
 
 Välj **Mer → Anslut mapp → Välj exportmapp** i Chrome eller Edge på dator. Spara Kamstrups exporter direkt i den mappen. LeakSök läser nya och ändrade `.xlsx/.xls/.csv` varje minut medan appen är synlig, öppen och upplåst, samt när du återvänder till appen. Undermappar, tomma filer, Excels tillfälliga `~$`-filer och LeakSöks egna nedladdningar (`Leaksok-…`) läses inte. Appen hämtar inte exporter från Kamstrup och kör inte när sidan är stängd.
 
-Anslutningen och behandlade filers namn, storlek och ändringstid sparas med den lokala profilen. Oförändrade filer läses inte om. Dubbletter räknas inte dubbelt; ändrade metadata som infokoder, referensvärden och rang uppdateras även om själva avläsningen är oförändrad. En fil kvitteras först efter lyckad import och lagring. Oläsbara filer och misslyckad lagring visas och kan försöka igen.
+Anslutningen och behandlade filers namn, storlek och ändringstid sparas med den lokala profilen. Oförändrade filer läses inte om. Dubbletter räknas inte dubbelt; ändrade metadata som infokoder, referensvärden och rang uppdateras även om själva avläsningen är oförändrad. En fil kvitteras först efter lyckad import och lagring. En fil som inte kan läsas visas en gång i importloggen och läses igen först när den ändras eller sidan laddas om. Misslyckad lagring försöks igen vid nästa kontroll. Kommer inget nytt in görs ingen ny analys och importraden ändras inte.
 
 Om webbläsaren behöver läsbehörighet igen visas **Tillåt läsning**. Mappen läses bara; inget skrivs till den. **Koppla från** behåller historiken. Rensning av importer stoppar även mappimporten. På mobil och i webbläsare utan mappstöd fungerar vanlig flerfilsimport och dra-och-släpp.
 
@@ -162,7 +162,7 @@ node tests/download-browser.cjs      # Chromium: exakt exporturval över sidor, 
 node tests/legacy-browser.cjs        # Chromium: gammal profil, XLSX-datum, ett års historik
 node tests/layout-browser.cjs        # Chromium: 1366–3440 px, mobil, storleksbyte, kompakt grafpanel
 node tests/import-source-browser.cjs # Chromium: mappimport, ändrade infokoder, omladdning och full återställning
-node tests/data-integrity-browser.cjs # Chromium: säkerhetskopia, egen arbetslista och Windows-1252-CSV
+node tests/data-integrity-browser.cjs # Chromium: säkerhetskopia, egen arbetslista, Windows-1252-CSV och oläsbara filer i mappen
 ```
 
 Webbläsartesterna kräver Playwright. `LEAKSOK_VENDOR=<mapp>` kan peka på lokala kopior av CDN-filerna vid körning utan nät.

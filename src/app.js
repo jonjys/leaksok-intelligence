@@ -243,13 +243,15 @@
     throw new Error("hittade inget blad med Kamstrup-rubriker");
   }
 
-  async function handleFiles(list) {
+  // background: mappimporten. Den lämnar statusraden orörd när inget nytt kom in.
+  async function handleFiles(list, { background = false } = {}) {
     const files = [...list].filter((f) => /\.(xlsx|xls|csv)$/i.test(f.name));
     if (state.importing) { setImportStatus("En import pågår redan."); return { saved: false, accepted: [] }; }
     if (!files.length) { setImportStatus("Ingen Excel- eller CSV-fil vald."); return { saved: false, accepted: [] }; }
     state.importing = true;
     els.pickFiles.disabled = true;
-    const warnings = [], errors = [], accepted = [];
+    const previousStatus = els.importLine.hidden ? "" : els.importStatus.textContent;
+    const warnings = [], errors = [], accepted = [], rejected = [];
     let added = 0, duplicates = 0, updated = 0, reviewAfter = false;
     const next = [...state.files];
     const signature = LeakComparison.fingerprint;
@@ -280,7 +282,18 @@
           parsed.warnings.forEach((w) => warnings.push(`${file.name}: ${w}`));
           added++;
           accepted.push(file.name);
-        } catch (error) { errors.push(`${file.name}: ${error.message}`); }
+        } catch (error) { errors.push(`${file.name}: ${error.message}`); rejected.push(file.name); }
+      }
+      const outcome = [added ? `${added} nya exporter` : "", updated ? `${updated} uppdaterade exporter` : "", duplicates && !updated ? `${duplicates} redan i historiken` : ""].filter(Boolean).join(" · ") || "Inga exporter kunde läsas";
+      if (!added && !updated) {
+        // Inget nytt: ingen ny analys av hela historiken. Osparad historik
+        // från en tidigare import sparas ändå.
+        const saved = state.historyDirty || state.storageError ? await persist(true) : true;
+        if (background) setImportStatus(previousStatus);
+        else setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
+        if (!background || errors.length) renderImportLog(warnings, errors);
+        renderSource();
+        return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
       }
       const previous = state.files;
       const previousDirty = state.historyDirty;
@@ -298,12 +311,11 @@
         return { saved: false, accepted: [] };
       }
       const saved = state.historyDirty || state.storageError ? await persist(true) : true;
-      const outcome = [added ? `${added} nya exporter` : "", updated ? `${updated} uppdaterade exporter` : "", duplicates && !updated ? `${duplicates} redan i historiken` : ""].filter(Boolean).join(" · ") || "Inga exporter kunde läsas";
       setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
       renderImportLog(warnings, errors);
       renderSource();
-      reviewAfter = saved && Boolean(added || updated);
-      return { saved, accepted: saved ? accepted : [], added, updated, duplicates, errors };
+      reviewAfter = saved;
+      return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
     } finally {
       state.importing = false;
       els.pickFiles.disabled = false;
@@ -324,7 +336,7 @@
   const folderImport = LeakFolderImport.create({
     storage: LeakStorage,
     pickDirectory: folderSupported ? (options) => window.showDirectoryPicker(options) : null,
-    onFiles: handleFiles,
+    onFiles: (files) => handleFiles(files, { background: true }),
     onStatus: renderSource,
     isReady: () => Boolean(state.profileId) && !els.profileDialog.open && !state.importing && !document.hidden,
   });

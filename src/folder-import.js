@@ -10,6 +10,13 @@
   const exportName = (name) => /\.(xlsx|xls|csv)$/i.test(name) && !name.startsWith("~$") && !/^leaksok-/i.test(name);
   const eligible = (file) => exportName(file.name) && file.size > 0;
   const fingerprint = (file) => `${file.size}:${file.lastModified}`;
+  // Filer som inte gick att läsa, per ansluten mapp och bara i minnet: de
+  // läses igen först när de ändras eller sidan laddas om.
+  const failedBySource = new WeakMap();
+  const failedFor = (source) => {
+    if (!failedBySource.has(source)) failedBySource.set(source, new Map());
+    return failedBySource.get(source);
+  };
 
   function create({ storage, pickDirectory, onFiles, onStatus = () => {}, isReady = () => true, intervalMs = 60000 }) {
     let profileId = null, source = null, timer = null, busy = false, generation = 0;
@@ -25,7 +32,7 @@
     async function scan() {
       if (busy || !source || !profileId || !isReady()) return;
       busy = true;
-      const run = generation, current = source;
+      const run = generation, current = source, failed = failedFor(current);
       const valid = () => run === generation && current === source;
       try {
         if (await current.handle.queryPermission({ mode: "read" }) !== "granted") {
@@ -38,7 +45,7 @@
           if (entry.kind !== "file" || !exportName(entry.name)) continue;
           try {
             const file = await entry.getFile();
-            if (eligible(file) && current.seen[file.name] !== fingerprint(file)) pending.push(file);
+            if (eligible(file) && current.seen[file.name] !== fingerprint(file) && failed.get(file.name) !== fingerprint(file)) pending.push(file);
           } catch { unreadable.push(entry.name); }
         }
         if (!valid() || !isReady()) return;
@@ -47,8 +54,11 @@
           const result = await onFiles(pending.sort((a, b) => a.name.localeCompare(b.name)));
           if (!valid()) return;
           if (!result?.saved) { emit("error", "Importen kunde inte sparas. Filerna försöks igen vid nästa kontroll."); return; }
-          const accepted = new Set(result.accepted || []);
-          for (const file of pending) if (accepted.has(file.name)) current.seen[file.name] = fingerprint(file);
+          const accepted = new Set(result.accepted || []), rejected = new Set(result.rejected || []);
+          for (const file of pending) {
+            if (accepted.has(file.name)) { current.seen[file.name] = fingerprint(file); failed.delete(file.name); }
+            else if (rejected.has(file.name)) failed.set(file.name, fingerprint(file));
+          }
           current.lastChecked = new Date().toISOString();
           await save();
           if (valid()) emit(accepted.size < pending.length || unreadable.length ? "error" : "connected", unreadable.length ? `Kunde inte öppna ${unreadable.join(", ")}. Övriga filer har behandlats.` : accepted.size < pending.length ? "Några filer kunde inte läsas. Se importloggen." : `${accepted.size} filer behandlade. Historiken är uppdaterad.`);
