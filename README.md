@@ -44,7 +44,7 @@ Om webbläsaren behöver läsbehörighet igen visas **Tillåt läsning**. Mappen
 1. **Anslut mapp** för återkommande import, eller **＋ Importera Excel** – en eller flera `.xlsx/.xls/.csv`. Tidigare historik behålls; samma fil två gånger räknas som dubblett. CSV kan vara UTF-8 eller Windows-1252, som när Excel på svensk Windows sparar CSV. LeakSöks egen arbetslista är ingen export och avvisas med ett besked i importloggen.
 2. **Morgonöversikten** visar senaste exportens tid, hur många som lästs av senaste dygnet och dagens nya signaler.
 3. **Nytt i dag**, **Åk ut**, **Misstänk** och **Alla mätare** ligger överst. Övriga listor, till exempel **Efter mätare**, **Bevaka**, **Aktiva läckor** och **Lagade**, finns under **Fler listor**.
-4. I **Karta** ligger en egen rullande mätarlista till vänster om kartan. Vänstermenyn fälls ut ovanpå arbetsytan vid hovring eller tangentbordsfokus. Klicka på en adress för att zooma till den valda pluppen och visa en kompakt graf: bredvid kartan på stora skärmar, under den på mindre skärmar. X stänger grafpanelen. Övriga pluppar finns kvar och **Visa alla träffar** visar hela sökurvalet. **Lista** visar en tabell; klick öppnar grafen i en separat dialog. På telefon staplas panelerna och listan visas som kort. **i** fäller ut underlaget. Klick på **Nivå** växlar mellan högst och lägst först.
+4. I **Karta** ligger en egen rullande mätarlista till vänster om kartan. Vänstermenyn fälls ut ovanpå arbetsytan vid hovring eller tangentbordsfokus. Klicka på en adress för att zooma till den valda pluppen och visa en kompakt graf: bredvid kartan på stora skärmar, under den på mindre skärmar. Mellan 761 och 1199 px behåller kartan minst 200 px höjd och grafen nås genom att rulla den högra delen. X stänger grafpanelen. Övriga pluppar finns kvar och **Visa alla träffar** visar hela sökurvalet. **Lista** visar en tabell; klick öppnar grafen i en separat dialog. På telefon staplas panelerna och listan visas som kort. **i** fäller ut underlaget. Klick på **Nivå** växlar mellan högst och lägst först.
 5. **Flytta till…** finns på ett ställe: markeringsraden, ⋯ på raden, högerklick eller långtryck. Konstaterad läcka (datum, osäkert datum) och Lagad (datum, AV/SV, ungefärligt avstånd, kommentar) öppnar formulär. Allt kan ångras direkt.
 6. Markera mätare (kryssrutor gäller över sidor och filter) → **Excel (N)** eller **Lägg i arbetslista**. **Markera sidan** och **Markera alla N träffar** gäller uttryckligen aktuell sida respektive hela det filtrerade urvalet. Exporten visar antal innan nedladdning och tar aldrig med alla mätare automatiskt.
 
@@ -160,7 +160,7 @@ node tests/ai-review-browser.cjs     # Chromium: explicit AI-sändning, fel kod,
 node tests/browser-smoke.cjs         # Chromium: 3 000 mätare × 30 exporter, beslut, omladdning, desktop/mobil
 node tests/download-browser.cjs      # Chromium: exakt exporturval över sidor, arbetslista, XLSX-granskning
 node tests/legacy-browser.cjs        # Chromium: gammal profil, XLSX-datum, ett års historik
-node tests/layout-browser.cjs        # Chromium: 1366–3440 px, mobil, storleksbyte, kompakt grafpanel
+node tests/layout-browser.cjs        # Chromium: 1024–3440 px, mobil, storleksbyte, kompakt grafpanel
 node tests/import-source-browser.cjs # Chromium: mappimport, ändrade infokoder, omladdning och full återställning
 node tests/data-integrity-browser.cjs # Chromium: säkerhetskopia, egen arbetslista, Windows-1252-CSV och oläsbara filer i mappen
 ```
