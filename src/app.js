@@ -168,6 +168,8 @@
 
   function showProfile() {
     if (state.importing || folderImport?.isBusy()) { toast("Vänta tills importen är klar innan du låser arbetsytan."); return; }
+    // Låset skulle kasta ett svar som redan är betalt.
+    if (window.LeakAI?.busy?.()) { toast("Vänta tills AI-granskningen är klar innan du låser arbetsytan."); return; }
     folderImport?.pause();
     window.LeakAI?.lock();
     const config = profileConfig();
@@ -233,8 +235,9 @@
 
   // ---------------- import ----------------
   function tableFromWorkbook(buffer) {
-    if (typeof XLSX === "undefined") throw new Error("Excel-läsaren är inte laddad; ladda om sidan eller använd CSV");
+    if (typeof XLSX === "undefined") throw Object.assign(new Error("Excel-läsaren är inte laddad; ladda om sidan eller använd CSV"), { temporary: true });
     const workbook = XLSX.read(buffer, { type: "array", cellDates: false });
+    if (Parse.isOwnWorkbook(workbook.SheetNames)) throw new Error(Parse.OWN_EXPORT);
     for (const name of workbook.SheetNames) {
       const table = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: null, raw: true });
       if (Parse.findHeaderIndex(table) >= 0) return table;
@@ -242,13 +245,15 @@
     throw new Error("hittade inget blad med Kamstrup-rubriker");
   }
 
-  async function handleFiles(list) {
+  // background: mappimporten. Den lämnar statusraden orörd när inget nytt kom in.
+  async function handleFiles(list, { background = false } = {}) {
     const files = [...list].filter((f) => /\.(xlsx|xls|csv)$/i.test(f.name));
     if (state.importing) { setImportStatus("En import pågår redan."); return { saved: false, accepted: [] }; }
     if (!files.length) { setImportStatus("Ingen Excel- eller CSV-fil vald."); return { saved: false, accepted: [] }; }
     state.importing = true;
     els.pickFiles.disabled = true;
-    const warnings = [], errors = [], accepted = [];
+    const previousStatus = els.importLine.hidden ? "" : els.importStatus.textContent;
+    const warnings = [], errors = [], accepted = [], rejected = [];
     let added = 0, duplicates = 0, updated = 0, reviewAfter = false;
     const next = [...state.files];
     const signature = LeakComparison.fingerprint;
@@ -257,7 +262,7 @@
         const file = files[i];
         setImportStatus(`Läser ${i + 1}/${files.length}: ${file.name}`);
         try {
-          const table = /\.csv$/i.test(file.name) ? Parse.parseCsvRows(await file.text()) : tableFromWorkbook(await file.arrayBuffer());
+          const table = /\.csv$/i.test(file.name) ? Parse.parseCsvRows(Parse.decodeCsv(await file.arrayBuffer())) : tableFromWorkbook(await file.arrayBuffer());
           const parsed = Parse.parseTable(table, { name: file.name, lastModified: file.lastModified });
           if (!parsed.rows.length) throw new Error("inga mätarrader hittades");
           const sig = signature(parsed.rows);
@@ -279,7 +284,25 @@
           parsed.warnings.forEach((w) => warnings.push(`${file.name}: ${w}`));
           added++;
           accepted.push(file.name);
-        } catch (error) { errors.push(`${file.name}: ${error.message}`); }
+        } catch (error) {
+          errors.push(`${file.name}: ${error.message}`);
+          // Ett läsfel eller en Excel-läsare som inte hunnit laddas är tillfälligt:
+          // mappimporten försöker igen vid nästa kontroll. Bara filer som
+          // faktiskt lästs och underkänts väntar tills de ändras.
+          const temporary = error?.temporary || ["NotReadableError", "NotFoundError", "AbortError"].includes(error?.name);
+          if (!temporary) rejected.push(file.name);
+        }
+      }
+      const outcome = [added ? `${added} nya exporter` : "", updated ? `${updated} uppdaterade exporter` : "", duplicates && !updated ? `${duplicates} redan i historiken` : ""].filter(Boolean).join(" · ") || "Inga exporter kunde läsas";
+      if (!added && !updated) {
+        // Inget nytt: ingen ny analys av hela historiken. Osparad historik
+        // från en tidigare import sparas ändå.
+        const saved = state.historyDirty || state.storageError ? await persist(true) : true;
+        if (background) setImportStatus(previousStatus);
+        else setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
+        if (!background || errors.length) renderImportLog(warnings, errors);
+        renderSource();
+        return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
       }
       const previous = state.files;
       const previousDirty = state.historyDirty;
@@ -297,12 +320,11 @@
         return { saved: false, accepted: [] };
       }
       const saved = state.historyDirty || state.storageError ? await persist(true) : true;
-      const outcome = [added ? `${added} nya exporter` : "", updated ? `${updated} uppdaterade exporter` : "", duplicates && !updated ? `${duplicates} redan i historiken` : ""].filter(Boolean).join(" · ") || "Inga exporter kunde läsas";
       setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
       renderImportLog(warnings, errors);
       renderSource();
-      reviewAfter = saved && Boolean(added || updated);
-      return { saved, accepted: saved ? accepted : [], added, updated, duplicates, errors };
+      reviewAfter = saved;
+      return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
     } finally {
       state.importing = false;
       els.pickFiles.disabled = false;
@@ -323,7 +345,7 @@
   const folderImport = LeakFolderImport.create({
     storage: LeakStorage,
     pickDirectory: folderSupported ? (options) => window.showDirectoryPicker(options) : null,
-    onFiles: handleFiles,
+    onFiles: (files) => handleFiles(files, { background: true }),
     onStatus: renderSource,
     isReady: () => Boolean(state.profileId) && !els.profileDialog.open && !state.importing && !document.hidden,
   });
@@ -951,8 +973,10 @@
       for (const key of DECISION_FIELDS) delete existing[key];
       const incident = type === "repaired" && ["leak", "repaired"].includes(before[id]?.type)
         ? Object.fromEntries(["confirmedDate", "confirmedDateUncertain", "lineType", "mapMarks"].filter((k) => before[id][k] !== undefined).map((k) => [k, before[id][k]])) : {};
+      // Automatisk bedömning är också ett beslut med tid: annars vinner ett
+      // äldre beslut i en säkerhetskopia, i localStorage eller i facit.
       const next = type === "auto"
-        ? (() => { delete existing.type; delete existing.at; delete existing.source; return existing; })()
+        ? (() => { delete existing.type; existing.at = now; existing.source = "fältbeslut"; return existing; })()
         : { ...existing, ...incident, ...fields, type, at: now, source: "fältbeslut", address: m?.address || existing.address, serial: m?.serial || existing.serial };
       if (type === "ignored") delete next.hidden;
       if (type !== "auto" && !next.notedDate && !["leak", "repaired"].includes(type)) next.notedDate = today();
@@ -979,6 +1003,14 @@
   function setComment(id, text) {
     state.labels[id] = { ...(state.labels[id] || {}), comment: text, commentAt: new Date().toISOString() };
     persist();
+    // Samma mätare kan ha en öppen kommentarsruta på flera ställen: utfälld
+    // rad, Stor graf och arbetslistan. De visar nu den sparade texten, så en
+    // senare ändring där bygger på den och skriver inte över den med en äldre.
+    for (const area of document.querySelectorAll("textarea[data-comment]")) {
+      if (area === document.activeElement) continue;
+      const owner = area.closest("tr[data-detail]")?.dataset.detail ?? area.closest("#chartDialogDetail")?.dataset.id ?? area.closest("tr[data-id]")?.dataset.id;
+      if (owner === id && area.value !== text) area.value = text;
+    }
   }
 
   function openDecision(ids, type) {
@@ -1211,6 +1243,12 @@
     onFocus: (id, ids) => { ids.forEach((pickedId) => state.marked.add(pickedId)); setFocus(id); render(); },
     getComment: (id) => state.labels[id]?.comment ?? state.labels[id]?.note ?? "",
     setComment: (id, text) => { setComment(id, text); },
+    // En mätare som tas bort ur arbetslistan släpper också sin markering, så
+    // att den försvinner från kartan direkt.
+    onRemove: (ids) => {
+      ids.forEach((id) => state.marked.delete(id));
+      if (state.list === "worklist" && ids.includes(state.focusId)) state.focusId = "";
+    },
     persist: () => persist(), onChange: () => render(), notify: (t) => toast(t),
     onShowMap: () => setList("worklist", null, "map"),
   });
@@ -1302,6 +1340,7 @@
   });
   async function clearFiles() {
     if (state.importing || folderImport.isBusy()) { toast("Vänta tills importen är klar."); return; }
+    if (window.LeakAI?.busy?.()) { toast("Vänta tills AI-granskningen är klar."); return; }
     if (!confirm(`Rensa ${state.files.length} importerade filer på den här enheten? Manuella beslut, kommentarer och arbetslistan behålls.`)) return;
     try { await folderImport.disconnect(); }
     catch (error) { toast(`Kunde inte stoppa mappimporten: ${error.message}. Inget har rensats.`); return; }

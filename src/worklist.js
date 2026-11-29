@@ -95,6 +95,7 @@
       if (event.target.closest("[data-remove]") && row) {
         picked.delete(row.dataset.id);
         api.setEntries(entries().filter((e) => e.id !== row.dataset.id));
+        api.onRemove?.([row.dataset.id]);
         api.persist(); api.onChange?.(); render(); status("Borttagen ur arbetslistan. Mätardata och beslut finns kvar.");
         return;
       }
@@ -109,11 +110,14 @@
       if (act === "all") { known().forEach((e) => picked.add(e.id)); renderTools(); }
       if (act === "none") { picked.clear(); renderTools(); }
       if (act === "remove") {
+        const removed = entries().filter((e) => picked.has(e.id)).map((e) => e.id);
         api.setEntries(entries().filter((e) => !picked.has(e.id)));
+        api.onRemove?.(removed);
         picked.clear(); api.persist(); api.onChange?.(); render(); status("Valda togs bort ur arbetslistan.");
       }
       if (act === "clear" && confirm(`Töm arbetslistan (${entries().length} mätare)? Historik, beslut och kommentarer behålls.`)) {
-        api.setEntries([]); picked.clear(); api.persist(); api.onChange?.(); render();
+        const removed = entries().map((e) => e.id);
+        api.setEntries([]); api.onRemove?.(removed); picked.clear(); api.persist(); api.onChange?.(); render();
       }
       if (act === "export") {
         const ids = known().filter((e) => picked.has(e.id)).map((e) => e.id);

@@ -185,10 +185,10 @@
         ${actions ? `<div class="today-ai-actions">${actions}</div>` : ""}
       </section>`;
     let html = "";
-    if (!ai.authenticated) {
-      html = head("AI · Claude", "Låt AI räkna fram dagens ordning", "Efter varje ny export går regelmotorn igenom alla mätare här på telefonen och Claude rangordnar de mest relevanta med spårbara belägg. Adresser och serienummer skickas inte.",
-        button("ai-open", "Aktivera AI", "dark"));
-    } else if (ai.phase === "running") {
+    // En sparad plan behöver ingen AI-session: den visas även när sessionen har
+    // gått ut eller du har loggat ut. Aktivering erbjuds bara där en ny
+    // granskning behövs.
+    if (ai.phase === "running") {
       html = head("AI · räknar", "Claude granskar dagens signaler…", `${num(ai.examined)} mätare genomgångna lokalt. Ordningen dyker upp här när den är klar.`);
     } else if (ai.phase === "ranked") {
       const r = ai.report;
@@ -201,12 +201,18 @@
         `${ai.actionable.length ? button("ai-add", `Lägg ${ai.actionable.length} första i listan`, "dark") : ""}${button("ai-open", "Hela planen")}`, strip + note);
     } else if (ai.phase === "clear") {
       html = head(`AI · export ${ai.report.exportDate}`, "Inget behövde AI i dag", "Regelmotorn hittade inga aktuella kontrollförslag, så inget AI-anrop gjordes.");
+    } else if (ai.phase === "stale" && !ai.report) {
+      // Planen rensades med de importerade filerna; dagens plan är ändå använd.
+      html = head("AI · i dag", "Dagens AI-plan är redan gjord", "Den rensades med de importerade filerna. Ordningen nedan är regelmotorns. En plan per dag; nästa skapas efter morgondagens import.");
     } else if (ai.phase === "stale") {
       html = head("AI · tidigare export", "Dagens AI-plan gjordes på en tidigare export", "Ordningen nedan är regelmotorns. Planen finns kvar att läsa. En plan per dag; nästa skapas efter morgondagens import.",
         button("ai-open", "Visa sparad plan"));
     } else if (ai.phase === "failed") {
       html = head("AI · avbröts", "Granskningen slutfördes inte", clip(ai.message || "Försök igen när du har täckning.", 160),
-        ai.exportIsToday ? button("ai-run", "Försök igen", "dark") : "");
+        !ai.authenticated ? button("ai-open", "Aktivera AI igen") : ai.exportIsToday ? button("ai-run", "Försök igen", "dark") : "");
+    } else if (!ai.authenticated) {
+      html = head("AI · Claude", "Låt AI räkna fram dagens ordning", "Efter varje ny export går regelmotorn igenom alla mätare här på telefonen och Claude rangordnar de mest relevanta med spårbara belägg. Adresser och serienummer skickas inte.",
+        button("ai-open", "Aktivera AI", "dark"));
     } else if (ai.auto && ai.exportIsToday) {
       html = head("AI · automatisk", "Claude startar strax", "Den automatiska granskningen körs när appen är öppen efter dagens import.", button("ai-run", "Kör nu", "dark"));
     } else if (ai.auto) {

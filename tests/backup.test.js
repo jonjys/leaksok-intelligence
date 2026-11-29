@@ -17,7 +17,8 @@ test('sammanslagning är idempotent även när lagrade rader har hydratiserats',
 test('nyare kommentarer och beslut behålls; nya exporter och arbetsmätare läggs till', () => {
   const current = snapshot(), incoming = snapshot();
   current.labels['1'].commentAt = '2026-09-30T10:00:00Z'; current.labels['1'].comment = 'Nytt';
-  incoming.files[0].name = 'y.csv'; incoming.tripList.push({ id: '2' }); incoming.labels['2'] = { type: 'interesting' };
+  incoming.files[0] = { name: 'y.csv', exportDate: new Date('2026-09-29T06:30:00Z'), rows: [{ id: '1', current: 9, readAt: new Date('2026-09-29T04:00:00Z') }] };
+  incoming.tripList.push({ id: '2' }); incoming.labels['2'] = { type: 'interesting' };
   const merged = Backup.merge(current, incoming);
   assert.equal(merged.labels['1'].comment, 'Nytt'); assert.equal(merged.files.length, 2); assert.equal(merged.tripList.length, 2);
   assert.equal(current.files.length, 1);
@@ -35,4 +36,32 @@ test('en nyare status ersätter beslutet utan att tappa separat nyare kommentar 
   incoming.labels['1'] = { type: 'repaired', at: '2026-10-02', comment: 'Gammal kommentar', commentAt: '2026-10-01' };
   const result = Backup.merge(current, incoming).labels['1'];
   assert.equal(result.type, 'repaired'); assert.equal(result.comment, 'Ny kommentar'); assert.equal(result.hidden, true);
+});
+test('en äldre kopia av samma export läggs inte till bredvid en kompletterad revision', () => {
+  // Exporten importerades igen med infokod efter säkerhetskopian (revision 1).
+  const stale = Backup.parse(Backup.stringify(snapshot()));
+  const current = snapshot();
+  current.files[0] = { ...current.files[0], revision: 1, rows: [{ ...current.files[0].rows[0], infoCode: 'LEAK' }] };
+  const restored = Backup.merge(current, stale);
+  assert.equal(restored.files.length, 1);
+  assert.equal(restored.files[0].revision, 1);
+  assert.equal(restored.files[0].rows[0].infoCode, 'LEAK');
+  // Omvänt: en kompletterad revision i säkerhetskopian ersätter den äldre kopian.
+  const newer = Backup.merge(Backup.parse(Backup.stringify(snapshot())), Backup.parse(Backup.stringify(current)));
+  assert.equal(newer.files.length, 1);
+  assert.equal(newer.files[0].revision, 1);
+  assert.equal(newer.files[0].rows[0].infoCode, 'LEAK');
+});
+test('samma export under annat namn känns igen som vid import och exporterna sorteras på datum', () => {
+  const current = snapshot(), incoming = Backup.parse(Backup.stringify(snapshot()));
+  incoming.files[0].name = 'Filtrerade mätare (1).csv';
+  incoming.files.unshift({ name: 'z.csv', exportDate: '2026-09-27T06:30:00.000Z', rows: [{ id: '1', current: 7, readAt: '2026-09-27T04:00:00.000Z' }] });
+  const merged = Backup.merge(current, incoming);
+  assert.deepEqual(merged.files.map(f => f.name), ['z.csv', 'x.csv']);
+});
+test('återställning till automatisk bedömning med tidsstämpel vinner över ett äldre beslut', () => {
+  const current = snapshot(), incoming = snapshot();
+  current.labels['1'] = { comment: 'Lyssna', at: '2026-09-29T10:00:00Z', source: 'fältbeslut' };
+  assert.equal(Backup.merge(current, incoming).labels['1'].type, undefined);
+  assert.equal(Backup.merge(incoming, current).labels['1'].type, undefined);
 });

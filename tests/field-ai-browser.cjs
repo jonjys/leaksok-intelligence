@@ -22,14 +22,14 @@ const responseFor = input => ({
 });
 
 (async () => {
-  const now = Date.parse(nowDate);
+  let now = Date.parse(nowDate);
   const provider = [], wire = [], errors = [];
   const env = { NODE_ENV: 'test', LEAKSOK_AI_ACCESS_CODE: code, ANTHROPIC_API_KEY: 'synthetic-server-only-provider-key' };
   const handlers = {
     '/api/ai-session': Session.createHandler({ env, now: () => now }),
     '/api/ai-review': createHandler({ env, now: () => now, fetcher: async (url, options) => {
       const body = JSON.parse(options.body), input = JSON.parse(body.messages[0].content);
-      provider.push(input);
+      provider.push(input); now += 11000;
       return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({
         content: [{ type: 'text', text: JSON.stringify(responseFor(input)) }], stop_reason: 'end_turn',
         model: body.model, usage: { input_tokens: 100, output_tokens: 80 },
@@ -128,6 +128,20 @@ const responseFor = input => ({
     assert.equal(wire.length, 1);
     assert.equal(await page.locator('.today-card[data-meter]').first().getAttribute('data-meter'), status.ranking[0].id);
 
+    // Utloggad från AI: den sparade planen behöver ingen session och ligger
+    // kvar på Idag, med samma kort i Claudes ordning.
+    await page.locator('.today-ai [data-f="ai-open"]').click();
+    await page.waitForSelector('#aiDialog[open] #aiDisconnect:not([hidden])');
+    await page.locator('#aiDisconnect').click();
+    await page.waitForSelector('#aiDialog #aiLoginForm:not([hidden])');
+    await page.locator('#aiDialog [data-close]').first().click();
+    await page.waitForSelector('.today-ai[data-ai="ranked"]');
+    assert.equal(await page.evaluate(() => LeakAI.status().authenticated), false);
+    assert.match(await page.locator('.today-ai h3').textContent(), /i AI-ordning nedan/);
+    assert.doesNotMatch(await page.locator('.today-ai').textContent(), /Låt AI räkna fram|Aktivera AI/);
+    assert.match(await page.locator('.today-ai [data-f="ai-open"]').textContent(), /Hela planen/);
+    assert.equal(await page.locator('.today-card[data-meter]').first().getAttribute('data-meter'), status.ranking[0].id);
+
     // 7. En andra export samma dag med nya avläsningar: morgonens AI-ordning
     //    gäller inte längre. Inga AI-märken, ingen AI-knapp till arbetslistan,
     //    och dagens plan är redan använd, så inget nytt anrop.
@@ -141,6 +155,12 @@ const responseFor = input => ({
     assert.equal(await page.locator('.today-ai [data-f="ai-add"]').count(), 0);
     await page.waitForTimeout(1500);
     assert.equal(provider.length, 1, 'En plan per dag');
+    // Den sparade planen går att läsa, men dialogen lägger inte heller
+    // morgonens urval i arbetslistan.
+    await page.locator('.today-ai [data-f="ai-open"]').click();
+    await page.waitForSelector('#aiDialog[open] #aiResult .ai-summary');
+    assert.equal(await page.locator('#aiResult .ai-brief-strip button').count(), 0, 'Ingen knapp till arbetslistan för en plan på en tidigare export');
+    await page.locator('#aiDialog [data-close]').first().click();
 
     // 8. Nästa dag före dagens import: ingen knapp förbrukar dagens plan på
     //    gårdagens export, och runNow öppnar dialogen i stället för att anropa.
@@ -153,7 +173,39 @@ const responseFor = input => ({
     await page.waitForSelector('#aiDialog[open]');
     await page.waitForTimeout(800);
     assert.equal(provider.length, 1, 'runNow på gårdagens export gör inget anrop');
+
+    // 9. Sessionen har slutat gälla på servern (koden byttes) när dagens
+    //    export kommer: den automatiska granskningen får 401. Idag visar
+    //    felet och en väg att aktivera igen. Efter aktiveringen står inte
+    //    längre "Aktivera AI … först" kvar bredvid Försök igen.
+    await page.locator('#aiAccessCode').fill(code);
+    await page.locator('#aiLogin').click();
+    await page.waitForFunction(() => LeakAI.status().authenticated);
+    await page.locator('#aiDialog [data-close]').first().click();
+    const rotated = 'a-rotated-synthetic-field-code-654321';
+    env.LEAKSOK_AI_ACCESS_CODE = rotated;
+    const morning = { name: files.at(-1).name.replace('2026-11-09', '2026-11-10'),
+      text: toCsv(files.at(-1).rows.map((row, i) => i ? row.map((v, j) => j === 3 ? '2026-11-10 04:00' : v) : row)) };
+    await kit.importFiles(page, [morning]);
+    await page.waitForSelector('.today-ai[data-ai="failed"]');
+    assert.equal(provider.length, 1, '401 nådde aldrig Claude');
+    assert.equal(await page.evaluate(() => LeakAI.status().authenticated), false);
+    assert.match(await page.locator('.today-ai h3').textContent(), /slutfördes inte/);
+    assert.equal(await page.locator('.today-ai [data-f="ai-run"]').count(), 0);
+    await page.locator('.today-ai [data-f="ai-open"]', { hasText: 'Aktivera AI igen' }).click();
+    await page.waitForSelector('#aiDialog[open] #aiLoginForm:not([hidden])');
+    await page.locator('#aiAccessCode').fill(rotated);
+    await page.locator('#aiLogin').click();
+    await page.waitForFunction(() => !document.getElementById('aiRun').hidden && !document.getElementById('aiRun').disabled);
+    assert.doesNotMatch(await page.locator('#aiStatus').textContent(), /Aktivera AI/, 'Inget gammalt 401-besked efter aktiveringen');
+    assert.equal(await page.locator('#aiRun').textContent(), 'Försök igen');
+    await page.locator('#aiDialog [data-close]').first().click();
+    await page.waitForSelector('.today-ai[data-ai="failed"] [data-f="ai-run"]');
+    assert.doesNotMatch(await page.locator('.today-ai').textContent(), /Aktivera AI/);
+    await page.locator('.today-ai [data-f="ai-run"]').click();
+    await page.waitForSelector('.today-ai[data-ai="ranked"]');
+    assert.equal(provider.length, 2, 'Försök igen gör dagens granskning');
     assert.deepEqual(errors, []);
-    console.log('Field AI PASS: activation from Idag, automatic daily review, AI order drives cards and survives decisions, AI text escaped, worklist from AI, plan kept after reload, second same-day export not shown with the morning order, no button spends today\'s plan on yesterday.');
+    console.log('Field AI PASS: activation from Idag, automatic daily review, AI order drives cards and survives decisions, AI text escaped, worklist from AI, plan kept after reload, second same-day export not shown with the morning order, no button spends today\'s plan on yesterday, saved plan shown while logged out, no stale 401 text after re-activation.');
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

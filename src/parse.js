@@ -82,25 +82,57 @@
       .map((value) => ({ value, count: headerLine.split(value).length - 1 }))
       .sort((a, b) => b.count - a.count)[0].value;
     const rows = [];
-    let row = [], value = "", quoted = false;
+    // Som Excel: bara ett citattecken först i fältet inleder ett citerat fält
+    // (blanksteg före räknas inte, t.ex. `; "a;b"`). Ett citattecken mitt i
+    // ett fält är ett vanligt tecken.
+    let row = [], value = "", quoted = false, fieldStart = true;
     for (let index = 0; index < source.length; index++) {
       const char = source[index];
-      if (char === '"') {
+      if (char === '"' && (quoted || fieldStart)) {
         if (quoted && source[index + 1] === '"') { value += '"'; index++; }
         else quoted = !quoted;
+        fieldStart = false;
       } else if (char === separator && !quoted) {
-        row.push(value); value = "";
+        row.push(value); value = ""; fieldStart = true;
       } else if ((char === "\n" || char === "\r") && !quoted) {
         if (char === "\r" && source[index + 1] === "\n") index++;
         row.push(value);
         if (row.some((cell) => cell !== "")) rows.push(row);
-        row = []; value = "";
-      } else value += char;
+        row = []; value = ""; fieldStart = true;
+      } else { value += char; if (char !== " " && char !== "\t") fieldStart = false; }
     }
     row.push(value);
     if (row.some((cell) => cell !== "")) rows.push(row);
     return rows;
   }
+
+  // CSV sparad från Excel på svensk Windows är ofta Windows-1252, inte UTF-8.
+  // Filen läses som UTF-8, där en trasig byte blir � och resten är orört.
+  // Windows-1252 väljs bara vid tydliga tecken: rubrikraden hittas bara så,
+  // eller (när rubriken inte avgör) trasiga tecken är fler än giltiga å/ä/ö.
+  function decodeCsv(buffer) {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { /* inte ren UTF-8 */ }
+    const utf8 = new TextDecoder("utf-8").decode(bytes);
+    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return utf8;
+    const ansi = new TextDecoder("windows-1252").decode(bytes);
+    const hasHeader = (text) => findHeaderIndex(parseCsvRows(text.split(/\r?\n/, 60).join("\n"))) >= 0;
+    const utf8Header = hasHeader(utf8);
+    if (utf8Header !== hasHeader(ansi)) return utf8Header ? utf8 : ansi;
+    let broken = 0, valid = 0;
+    for (const char of utf8) {
+      if (char === "�") broken++;
+      else if (char > "\x7f") valid++;
+    }
+    return broken > valid ? ansi : utf8;
+  }
+
+  // LeakSöks egen Excel (arbetslista, analysunderlag eller kopierad lista)
+  // har Adress, Serienummer och Senaste värde men är ingen Kamstrup-export.
+  const OWN_SHEETS = ["arbetslista", "analysunderlag"];
+  const OWN_COLUMNS = ["huvudorsak", "rekommenderad kontroll", "jämförelsenivå"];
+  const OWN_EXPORT = "filen är LeakSöks egen arbetslista, inte en Kamstrup-export";
+  const isOwnWorkbook = (sheetNames) => (sheetNames || []).some((name) => OWN_SHEETS.includes(cleanText(name).toLowerCase()));
 
   function findHeaderIndex(rows) {
     for (let i = 0; i < Math.min(rows.length, 60); i++) {
@@ -183,6 +215,7 @@
     const rows = Array.isArray(table) ? table : [];
     const headerIndex = findHeaderIndex(rows);
     if (headerIndex < 0) throw new Error("hittade ingen rubrikrad med Serienummer/Adress och Senaste värde");
+    if (rows[headerIndex].some((cell) => OWN_COLUMNS.includes(cleanText(cell).toLowerCase()))) throw new Error(OWN_EXPORT);
     const col = mapColumns(rows[headerIndex]);
     if (col.current < 0 || (col.serial < 0 && col.address < 0)) {
       throw new Error("Kamstrup-kolumnerna Serienummer/Adress/Senaste värde saknas");
@@ -262,6 +295,6 @@
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }
 
-  return { DISTRICTS, districtOf, parseNumber, parseDate, fromExcelSerial, dateFromFileName, parseCsvRows, findHeaderIndex, mapColumns, parseTable, areaOf, cleanText, normalizeAddressId, localDate };
+  return { DISTRICTS, districtOf, parseNumber, parseDate, fromExcelSerial, dateFromFileName, parseCsvRows, decodeCsv, OWN_EXPORT, isOwnWorkbook, findHeaderIndex, mapColumns, parseTable, areaOf, cleanText, normalizeAddressId, localDate };
 }));
 

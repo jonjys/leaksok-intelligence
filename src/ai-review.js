@@ -68,6 +68,13 @@
   };
   const contextOf = s => ({ histories: s.prepared?.histories, latestExport: s.latestExport, reviewKey: s.reviewKey, labels: s.labels });
   const exportKey = s => s?.reviewKey || `${s?.latestExport?.toISOString() || ''}|${ReviewPlan.ALGORITHM}`;
+  // Vilken export en plan gäller: exportens tid, antal exporter och deras
+  // revisioner. Beslut och kartpositioner ingår inte, så de flyttar inte
+  // planen till en annan export; en ny eller kompletterad export gör det.
+  const exportStamp = s => `${s?.latestExport instanceof Date ? s.latestExport.toISOString() : ''}|${s?.files?.length || 0}|${(s?.files || []).reduce((n, f) => n + (f.revision || 0), 0)}`;
+  // Exakt samma underlag, eller samma export med nya beslut/kartpositioner.
+  // En plan sparad innan exportStamp fanns kräver exakt samma underlag.
+  const sameExport = (report, s) => Boolean(report && s && (report.exportKey === exportKey(s) || (report.exportStamp && report.exportStamp === exportStamp(s))));
   const scopeText = (plan, daily = false) => `${number(plan.examined)} ${daily ? 'mätare granskade lokalt' : 'markerade'} · ${number(plan.candidates)} relevanta · ${number(plan.meters.length)} i AI-underlaget${plan.vendorSelected ? `, varav ${plan.vendorSelected} rekommenderade av Kamstrup` : ''}. Adresser, serienummer och kommentarer stannar här.`;
   function renderResult(data) {
     if(active)active.result=data;
@@ -91,10 +98,12 @@
       node('span', `${untraceable} utan spårbara belägg`, strip);
       const previous = data.evidence.previousPlan;
       if (previous) node('span', `${previous.newCases} nya · ${previous.carried} återkommande`, strip);
+      // Som på Idag: bara en dagsplan för den här exporten kan läggas i listan.
+      const shown = active;
       const candidates = () => {
         const s = workspace();
-        if (!s || (active.kind === 'daily' && active.exportKey !== exportKey(s))) return [];
-        return ReviewPlan.actionable(data.review, active.links, s.byId, s.labels);
+        if (!s || !shown || (shown.kind === 'daily' && !sameExport(shown.report, s))) return [];
+        return ReviewPlan.actionable(data.review, shown.links, s.byId, s.labels);
       };
       const ids = candidates();
       if (ids.length) {
@@ -159,15 +168,36 @@
     if(data.review.removedReferences)node('p',`${number(data.review.removedReferences)} ${data.review.removedReferences===1?'ogiltig belägghänvisning ströks':'ogiltiga belägghänvisningar ströks'} ur Claudes svar. Resten av planen är oförändrad.`,container,'small');
     node('p',`${data.model} · ${new Date(data.createdAt).toLocaleString('sv-SE')} · ${data.usage.inputTokens+data.usage.outputTokens} token${data.cached?' · återanvänt svar':''} · ${data.evidence.algorithmVersion} · ${data.promptVersion}`,container,'small');
   }
+  // Servern avbryter efter högst 150 s (maxDuration). Ett anrop som inte har
+  // svarat efter 160 s kommer inte att göra det: avbryt, så att fliken inte
+  // fastnar i "granskar" och granskningen kan göras om.
+  const REQUEST_TIMEOUT = 160000;
   async function request(url, options = {}) {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
-    const body = await response.json().catch(() => null);
-    if (!response.ok || !body) {
-      const error = Error(body?.error || 'AI-tjänsten kunde inte nås.');
-      error.status = response.status;
-      throw error;
+    const outer = options.signal, controller = new AbortController();
+    let late = false;
+    const stop = () => controller.abort();
+    const timer = setTimeout(() => { late = true; stop(); }, REQUEST_TIMEOUT);
+    if (outer?.aborted) stop(); else outer?.addEventListener('abort', stop);
+    try {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options, signal: controller.signal });
+      const body = await response.json().catch(() => null);
+      if (late || outer?.aborted) throw Error('aborted');
+      if (!response.ok || !body) {
+        const error = Error(body?.error || 'AI-tjänsten kunde inte nås.');
+        error.status = response.status;
+        throw error;
+      }
+      return body;
+    } catch (error) {
+      if (error.status) throw error;
+      if (late) throw Error('AI-tjänsten svarade inte i tid. Försök igen.');
+      if (outer?.aborted) { const aborted = Error('Granskningen avbröts.'); aborted.name = 'AbortError'; throw aborted; }
+      // Webbläsarens egna nätfel ("Failed to fetch", "Load failed") är engelska.
+      throw Error('Ingen anslutning till AI-tjänsten. Försök igen när du har täckning.');
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', stop);
     }
-    return body;
   }
   const post = (url, body, signal) => request(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
@@ -192,11 +222,19 @@
     if (workspace()?.profileId !== profile || generation !== epoch) return;
     owner = profile; journal = value;
   }
+  // Ett försök som stoppades av en utgången session (401) ber om aktivering.
+  // När AI är aktiverat igen gäller inte det beskedet längre.
+  function attemptMessage() {
+    const attempt = journal.attempt;
+    if (attempt?.unauthorized && config?.authenticated) return 'Körningen slutfördes inte. Försök igen manuellt.';
+    return attempt?.message || '';
+  }
   function dailyDisposition(s) {
     const day = ReviewPlan.dayKey(), key = exportKey(s);
     if (journal.report?.exportKey === key) return 'cached';
     if (journal.attempt?.status === 'running' && Date.now() - journal.attempt.startedAt < 150000) return 'running';
-    if (journal.report?.day === day && journal.report.result) return 'done';
+    // spentDay: dagens betalda plan rensades med de importerade filerna.
+    if ((journal.report?.day === day && journal.report.result) || journal.spentDay === day) return 'done';
     if (journal.attempt?.day === day && journal.attempt.status !== 'done') return 'retry';
     return 'start';
   }
@@ -206,10 +244,10 @@
     const state = owner === s.profileId ? dailyDisposition(s) : 'start';
     const running = operation?.kind === 'daily' || state === 'running';
     const report = owner === s.profileId && journal.report;
-    button.textContent = running ? 'Visa pågående' : state === 'cached' || state === 'done' ? 'Visa plan' : 'Granska idag';
+    button.textContent = running ? 'Visa pågående' : state === 'cached' || (state === 'done' && report) ? 'Visa plan' : 'Granska idag';
     note.textContent = running ? 'Granskar prioriterade signaler…'
       : state === 'cached' ? (report?.result ? 'Klar för senaste exporten' : 'Inga nya fall att granska')
-      : state === 'done' ? 'Underlaget har ändrats · visa sparad plan'
+      : state === 'done' ? (report ? 'Underlaget har ändrats · visa sparad plan' : 'Dagens plan är redan gjord')
       : state === 'retry' ? 'Senaste granskningen avbröts'
       : journal.auto ? (config && !config.authenticated ? 'Aktivera AI för automatisk granskning' : 'Automatisk efter dagens import')
       : `${number(s.meters.length)} mätare · en plan per dag`;
@@ -232,6 +270,7 @@
   function showReport(snapshot, report) {
     if (!report || snapshot.rendered === report.createdAt) return;
     snapshot.rendered = report.createdAt;
+    snapshot.report = report;
     $('aiMeter').textContent = `Granskad export ${report.exportDate} · ${number(report.examined)} lokalt · ${report.selected} hos Claude`;
     $('aiResult').replaceChildren();
     if (report.result) {
@@ -251,6 +290,9 @@
     const disposition = daily && s ? dailyDisposition(s) : 'start';
     const busy = Boolean(operation) || disposition === 'running';
     const currentPlan = daily && journal.report?.exportKey === active.exportKey;
+    // Dagens enda plan är redan gjord på ett annat underlag. En plan från en
+    // tidigare dag hindrar inte dagens granskning.
+    const used = daily && disposition === 'done';
     if (daily) showReport(active, journal.report);
     $('aiScope').textContent = scopeText(active.plan, daily);
     $('aiDailySettings').hidden = !daily;
@@ -260,16 +302,18 @@
     $('aiLogin').disabled = sessionBusy;
     $('aiDisconnect').hidden = !config?.authenticated;
     $('aiDisconnect').disabled = busy || sessionBusy;
-    $('aiData').hidden = !active.plan.meters.length || Boolean(daily && journal.report && !currentPlan);
+    $('aiData').hidden = !active.plan.meters.length || used;
     $('aiRun').hidden = !(config?.authenticated || (daily && !active.plan.meters.length)) || ['done','cached'].includes(disposition) || Boolean(active.result && !daily);
     $('aiRun').disabled = busy || sessionBusy || !s || s.importing;
-    $('aiRun').textContent = disposition === 'retry' ? 'Försök igen' : daily ? 'Kör dagens granskning' : 'Granska urvalet';
+    $('aiRun').textContent = disposition === 'retry' && !operation ? 'Försök igen' : daily ? 'Kör dagens granskning' : 'Granska urvalet';
     const status = busy ? (operation?.kind === 'selection' ? 'AI granskar urvalet…' : 'AI går igenom dagens prioriterade signaler…')
       : active.message ? active.message
-      : daily && journal.report && !currentPlan ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
-      : disposition === 'retry' ? journal.attempt?.message || 'Körningen slutfördes inte. Försök igen manuellt.'
+      : used && journal.report ? 'Underlaget har ändrats sedan planen skapades. Nya avläsningar, historik, beslut eller kartpositioner ingår inte i den sparade planen. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
+      : used ? 'Dagens AI-plan är redan gjord och rensades med de importerade filerna. Nästa dags granskning använder det aktuella underlaget. Du kan AI-granska en markerad mätare separat.'
+      : disposition === 'retry' ? attemptMessage() || 'Körningen slutfördes inte. Försök igen manuellt.'
       : config && !config.configured ? 'AI är inte aktiverad på servern. Kontrollera serverns inställningar.'
       : !config ? 'Kontrollerar AI-anslutningen…'
+      : daily && journal.report && !currentPlan ? `Planen nedan gjordes ${journal.report.day} på ett tidigare underlag. Dagens granskning är inte körd än.`
       : '';
     $('aiStatus').textContent = status;
   }
@@ -305,10 +349,6 @@
     updateControls();
   }
 
-  // Vilken export en plan gäller: exportens tid, antal exporter och deras
-  // revisioner. Beslut och kartpositioner ingår inte, så de flyttar inte
-  // planen till en annan export; en ny eller kompletterad export gör det.
-  const exportStamp = s => `${s?.latestExport instanceof Date ? s.latestExport.toISOString() : ''}|${s?.files?.length || 0}|${(s?.files || []).reduce((n, f) => n + (f.revision || 0), 0)}`;
   function reportFor(snapshot, result, run) {
     return { day: run.day, exportKey: run.exportKey, exportStamp: run.exportStamp, exportDate: dayString(snapshot.context.latestExport),
       createdAt: new Date().toISOString(), examined: snapshot.plan.examined, candidates: snapshot.plan.candidates,
@@ -340,7 +380,7 @@
       if (error.status === 401 && config) config.authenticated = false;
       const message = error.name === 'AbortError' ? 'Granskningen avbröts. Du kan försöka igen manuellt.' : error.message;
       if (reserved) {
-        try { adopt(profile, generation, await root.LeakStorage.finishDailyReview(profile, run.id, null, message)); }
+        try { adopt(profile, generation, await root.LeakStorage.finishDailyReview(profile, run.id, null, message, error.status === 401)); }
         catch { /* retain the reservation; do not silently retry */ }
       }
       if (active?.kind === 'daily' && generation === epoch) active.message = message;
@@ -471,11 +511,9 @@
     // kartposition ändrar underlaget men inte vilken export som granskades,
     // så ordningen ligger kvar på Idag (dialogen visar fortfarande att
     // underlaget har ändrats).
-    // Exakt samma underlag, eller samma export med nya beslut/kartpositioner.
-    // En plan sparad innan exportStamp fanns kräver exakt samma underlag.
-    const sameExport = Boolean(report && (current || (report.exportStamp && report.exportStamp === exportStamp(s))));
+    const planExport = sameExport(report, s);
     let ranking = [], actionable = [];
-    if (sameExport && report.result) {
+    if (planExport && report.result) {
       const links = new Map(report.links), review = report.result.review;
       const cases = new Map(review.cases.map(c => [c.caseId, c]));
       ranking = review.order.map((caseId, i) => {
@@ -491,17 +529,17 @@
     const attempt = mine ? journal.attempt : null;
     const failed = Boolean(attempt && attempt.day === ReviewPlan.dayKey() && attempt.status === 'failed'
       && (!report || !(Date.parse(report.createdAt) >= attempt.startedAt)));
-    const phase = running ? 'running' : failed ? 'failed' : sameExport ? (report.result ? 'ranked' : 'clear')
+    const phase = running ? 'running' : failed ? 'failed' : planExport ? (report.result ? 'ranked' : 'clear')
       : disposition === 'done' ? 'stale' : disposition === 'retry' ? 'failed' : 'idle';
     return {
       configured: config ? Boolean(config.configured) : null, authenticated: Boolean(config?.authenticated),
-      auto: mine && journal.auto === true, phase, changed: sameExport && !current,
+      auto: mine && journal.auto === true, phase, changed: planExport && !current,
       exportIsToday: dayString(s.latestExport) === ReviewPlan.dayKey(),
       examined: s.meters.length,
       report: report ? { examined: report.examined, selected: report.selected, exportDate: report.exportDate, createdAt: report.createdAt } : null,
-      summary: sameExport && report.result ? report.result.review.summary || '' : '',
+      summary: planExport && report.result ? report.result.review.summary || '' : '',
       ranking, traceable: ranking.filter(r => r.traceable).length, actionable,
-      message: mine ? journal.attempt?.message || '' : '',
+      message: mine ? attemptMessage() : '',
     };
   }
   // Uttryckligt val från fältläget: kör dagens granskning nu (högst en plan per
@@ -520,6 +558,8 @@
     catch (error) { if (active?.kind === 'daily') active.message = error.message; }
     updateControls(); onWorkspace();
   }
-  root.LeakAI = { open, openDaily, packet, lock, onWorkspace, clearDaily, refreshBadge, refreshContext, status, runNow, enableAuto };
+  // En pågående dagsgranskning är redan betald: Lås och Rensa väntar på den.
+  const busy = () => operation?.kind === 'daily';
+  root.LeakAI = { open, openDaily, packet, lock, onWorkspace, clearDaily, refreshBadge, refreshContext, status, runNow, enableAuto, busy };
 }(window));
 

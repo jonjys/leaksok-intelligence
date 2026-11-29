@@ -231,7 +231,11 @@ dialog::backdrop { background:#14264770; backdrop-filter:blur(7px); }
   body.has-focus .workspace { grid-template-columns:minmax(260px,33%) minmax(0,1fr); }
   body.has-focus .brief { max-height:25vh; }
   .toolbar input[type="search"] { flex-basis:100%; }
-  body.has-focus .focus:not(.no-meter):not(.chart-hidden) .focus-grid { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1.2fr) minmax(0,1fr); }
+  /* Med vald mätare behåller kartan en användbar höjd. Grafpanelen ligger
+     under kartan och nås genom att rulla den högra delen, inte sidan. */
+  body.has-focus .focus:not(.no-meter):not(.chart-hidden) { overflow-y:auto; overscroll-behavior:contain; }
+  body.has-focus .focus:not(.no-meter):not(.chart-hidden) .focus-grid { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(min-content,1.2fr) minmax(280px,1fr); }
+  body.has-focus .focus:not(.no-meter):not(.chart-hidden) .map { min-height:200px; }
   .meter-panel { max-height:none; min-height:0; }
 }
 @media (min-width:761px) and (max-height:720px) {

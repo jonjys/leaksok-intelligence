@@ -116,6 +116,10 @@
     });
   }
 
+  // Dagsjournalen `<profile>::daily-ai`: { auto, report?, attempt?, spentDay? }.
+  // spentDay är dagen då en betald plan sparades och sedan rensades med de
+  // importerade filerna. Planen (med adresser) försvinner, men dagens enda
+  // betalda granskning är fortfarande använd. Äldre poster saknar fältet.
   root.LeakStorage = {
     available: Boolean(root.indexedDB),
     async loadDailyReview(profileId) {
@@ -133,21 +137,30 @@
         const { report, attempt } = record;
         if (report?.exportKey === run.exportKey) return { kind: "cached", record };
         if (attempt?.status === "running" && run.startedAt - attempt.startedAt < 150000) return { kind: "running", record };
-        if (report?.day === run.day && report.result) return { kind: "done", record };
+        if ((report?.day === run.day && report.result) || record.spentDay === run.day) return { kind: "done", record };
         if (attempt?.day === run.day && attempt.status !== "done" && !retry) return { kind: "retry", record };
         return { kind: "start", record: { ...record, attempt: { ...run, status: "running" } } };
       });
     },
-    async finishDailyReview(profileId, runId, report, message = "") {
+    // unauthorized: försöket stoppades av en ogiltig AI-session (401), så
+    // beskedet gäller inte längre när webbläsaren har aktiverats igen.
+    async finishDailyReview(profileId, runId, report, message = "", unauthorized = false) {
       return (await updateDaily(profileId, record => {
         if (record.attempt?.id !== runId) return { record };
         return { record: { ...record, ...(report ? { report } : {}), attempt: {
-          ...record.attempt, status: report ? "done" : "failed", message,
+          ...record.attempt, status: report ? "done" : "failed", message, ...(unauthorized ? { unauthorized: true } : {}),
         } } };
       })).record;
     },
+    // Rensar planen men behåller försöket och dagen för en betald plan, så
+    // att samma dag varken startar en andra betald granskning eller kör om
+    // ett misslyckat försök automatiskt.
     async resetDailyReview(profileId) {
-      return (await updateDaily(profileId, record => ({ record: { auto: !!record.auto } }))).record;
+      return (await updateDaily(profileId, record => {
+        const paid = record.report?.result ? record.report.day : "";
+        const spentDay = [paid, record.spentDay].filter((d) => typeof d === "string" && d).sort().pop();
+        return { record: { auto: !!record.auto, ...(record.attempt ? { attempt: record.attempt } : {}), ...(spentDay ? { spentDay } : {}) } };
+      })).record;
     },
     async loadImportSource(profileId) {
       await writes.catch(() => {});

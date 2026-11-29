@@ -105,3 +105,71 @@ test("jämförelse mot tidigare datum interpolerar aldrig", () => {
   assert.equal(zero.percent, null);
   assert.equal(zero.delta, 4);
 });
+
+test("ett citattecken mitt i ett fält är ett vanligt tecken och sväljer inte resten av filen", () => {
+  const lines = ["Serienummer;Adress;Senaste avläsning;Senaste värde"];
+  for (let i = 0; i < 10; i++) lines.push(`${100 + i};${i === 2 ? 'STORGATAN 5" A TUMBA' : `STORGATAN ${i} TUMBA`};2026-09-29 04:00;${i + 1}`);
+  const parsed = Parse.parseTable(Parse.parseCsvRows(lines.join("\n")), { name: "x 2026-09-29.csv" });
+  assert.equal(parsed.rows.length, 10);
+  assert.equal(parsed.rows[2].address, 'STORGATAN 5" A TUMBA');
+  assert.equal(parsed.rows[2].current, 3);
+  assert.equal(parsed.rows[9].id, "109");
+  // Citat i början av ett fält fungerar som förut, även med dubblerade citattecken.
+  assert.deepEqual(Parse.parseCsvRows('a;"b;c";d\n"x ""y""";2;3'), [["a", "b;c", "d"], ['x "y"', "2", "3"]]);
+  // Blanksteg före citattecknet: fältet är fortfarande citerat och kolumnerna förskjuts inte.
+  assert.deepEqual(Parse.parseCsvRows('a; "b;c"; d\n1,2'), [["a", " b;c", " d"], ["1,2"]]);
+});
+
+test("CSV läses som UTF-8 och annars som Windows-1252 (Excel på svensk Windows)", () => {
+  const cp1252 = (s) => Uint8Array.from([...s].map((c) => ({ "ä": 0xe4, "Ä": 0xc4, "ö": 0xf6, "Ö": 0xd6, "å": 0xe5, "Å": 0xc5, "é": 0xe9 }[c] ?? c.charCodeAt(0))));
+  const text = "Serienummer;Adress;Område;Senaste avläsning;Senaste värde;Genomsnittsvärde;Maxvärde\r\n111;GRÖDINGEVÄGEN 1 GRÖDINGE 14750;GRÖDINGE;2026-09-29 04:00;5;4;9\r\n";
+  const ansi = Parse.decodeCsv(cp1252(text).buffer);
+  assert.equal(ansi, text);
+  const parsed = Parse.parseTable(Parse.parseCsvRows(ansi), { name: "x 2026-09-29.csv" });
+  assert.equal(parsed.rows[0].address, "GRÖDINGEVÄGEN 1 GRÖDINGE 14750");
+  assert.equal(parsed.rows[0].current, 5);
+  // UTF-8, med och utan BOM, läses som förut.
+  const utf8 = new TextEncoder().encode(text);
+  assert.equal(Parse.decodeCsv(utf8.buffer), text);
+  assert.equal(Parse.decodeCsv(Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8])).replace(/^﻿/, ""), text);
+  // Windows-1252 där rubriken hittas även som UTF-8 (Brusvärde) läses ändå som Windows-1252.
+  const brus = text.replace("Senaste värde", "Brusvärde");
+  assert.equal(Parse.decodeCsv(cp1252(brus)), brus);
+});
+
+test("en enstaka felaktig byte i en UTF-8-CSV gör inte hela filen till Windows-1252", () => {
+  const withStrayByte = (text, marker) => {
+    const [before, after] = text.split(marker);
+    return Uint8Array.from([...new TextEncoder().encode(before), 0xe9, ...new TextEncoder().encode(after)]);
+  };
+  const text = "Serienummer;Adress;Område;Senaste avläsning;Senaste värde;Genomsnittsvärde;Maxvärde\r\n"
+    + "111;GRÖDINGEVÄGEN 1 GRÖDINGE 14750;GRÖDINGE;2026-09-29 04:00;5;4;9\r\n"
+    + "222;VÅRSTAVÄGEN @2 VÅRSTA 14791;VÅRSTA;2026-09-29 04:00;7;6;8\r\n";
+  const parsed = Parse.parseTable(Parse.parseCsvRows(Parse.decodeCsv(withStrayByte(text, "@"))), { name: "x 2026-09-29.csv" });
+  assert.equal(parsed.rows.length, 2);
+  assert.equal(parsed.rows[0].address, "GRÖDINGEVÄGEN 1 GRÖDINGE 14750");
+  assert.equal(parsed.rows[1].address, "VÅRSTAVÄGEN �2 VÅRSTA 14791", "Bara den trasiga byten ersätts");
+  assert.equal(parsed.rows[1].area, "VÅRSTA");
+  // Rubrik som hittas även med fel teckenkodning: adresser och områden behåller å/ä/ö.
+  const brus = Parse.parseTable(Parse.parseCsvRows(Parse.decodeCsv(withStrayByte(text.replace("Senaste värde", "Brusvärde"), "@"))), { name: "x 2026-09-29.csv" });
+  assert.equal(brus.rows[0].address, "GRÖDINGEVÄGEN 1 GRÖDINGE 14750");
+  assert.equal(brus.rows[0].area, "GRÖDINGE");
+  assert.equal(brus.rows[1].current, 7);
+  // UTF-8-rubrik med fler trasiga byte än giltiga tecken i raderna: rubriken avgör.
+  const cp1252Rows = Uint8Array.from([...new TextEncoder().encode("Serienummer;Adress;Senaste värde\n"), ...[..."1;G\xd6TGATAN \xc5\xc4\xd6 1;5\n2;\xc5SV\xc4GEN 2;6\n"].map((c) => c.charCodeAt(0))]);
+  const mixed = Parse.parseTable(Parse.parseCsvRows(Parse.decodeCsv(cp1252Rows)), { name: "x 2026-09-29.csv" });
+  assert.equal(mixed.rows.length, 2);
+  assert.equal(mixed.rows[1].current, 6);
+});
+
+test("LeakSöks egen arbetslista avvisas som import med tydligt besked", () => {
+  const own = [["Adress", "Serienummer", "Status", "Senast avläst", "Senaste värde", "Förändring sedan föreg. avläsning", "Huvudorsak", "Rekommenderad kontroll"], ["STORGATAN 1 TUMBA", "123", "MISSTÄNK", "2026-09-29", 12, 3, "Ny nivå", "Lyssna"]];
+  assert.throws(() => Parse.parseTable(own, { name: "Leaksok-Arbetslista-2026-09-30-1-matare.xlsx" }), /LeakSöks egen arbetslista/);
+  const analysis = [["Adress", "Serienummer", "Område", "Status", "Senaste avläsning", "Senaste värde", "Jämförelsenivå"], ["STORGATAN 1 TUMBA", "123", "TUMBA", "MISSTÄNK", "2026-09-29 04:00", 12, 9]];
+  assert.throws(() => Parse.parseTable(analysis, { name: "analys.xlsx" }), /LeakSöks egen arbetslista/);
+  assert.equal(Parse.isOwnWorkbook(["Arbetslista", "Analysunderlag", "Definitioner"]), true);
+  assert.equal(Parse.isOwnWorkbook(["Filtrerade mätare"]), false);
+  // En Kamstrup-export påverkas inte.
+  const kamstrup = [["Serienummer", "Adress", "Område", "Senaste avläsning", "Senaste värde", "Genomsnittsvärde", "Maxvärde", "Infokod"], ["123", "STORGATAN 1 TUMBA", "TUMBA", "2026-09-29 04:00", 12, 9, 15, ""]];
+  assert.equal(Parse.parseTable(kamstrup, { name: "x 2026-09-29.csv" }).rows.length, 1);
+});

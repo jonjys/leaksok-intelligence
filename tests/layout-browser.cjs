@@ -176,6 +176,25 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     await page.locator('#showFocusChart').click();
     assert.equal(await page.locator('#focusChart').isVisible(), true, "Graph can be restored");
 
+    // 761–1199 px: the compact graph sits beneath the map, and a selected meter
+    // never squeezes the map into a strip. The right pane scrolls to the graph.
+    for (const [w, h] of [[1024, 768], [1100, 800], [1100, 700], [900, 800]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { document.getElementById("focus").scrollTop = 0; });
+      const map = await page.locator("#map").boundingBox(), chart = await page.locator("#focusChart").boundingBox();
+      const pane = await page.locator("#focus").boundingBox();
+      assert.ok(map.height >= 200, `Map keeps a usable height at ${w}×${h} (${Math.round(map.height)} px)`);
+      assert.ok(map.y + map.height <= pane.y + pane.height + 1 && pane.y + pane.height <= h + 1, `Whole map is visible without scrolling at ${w}×${h}`);
+      assert.ok(chart.y >= map.y + map.height, `Graph sits beneath the map at ${w}×${h}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `No horizontal scroll at ${w}×${h}`);
+      if (w === 1024) await page.screenshot({ path: "test-results/layout-focus-1024x768.png" });
+      await page.locator("#focusChart .ch-stage").scrollIntoViewIfNeeded();
+      const stage = await page.locator("#focusChart .ch-stage").boundingBox();
+      assert.ok(stage.y >= 0 && stage.y + Math.min(stage.height, 100) <= h, `Graph can be scrolled into view at ${w}×${h}`);
+    }
+    await page.evaluate(() => { document.getElementById("focus").scrollTop = 0; window.scrollTo(0, 0); });
+
     // Narrow browser window on a big screen, and phone.
     for (const [w, h] of [[1100, 1440], [390, 844]]) {
       await page.setViewportSize({ width: w, height: h });
