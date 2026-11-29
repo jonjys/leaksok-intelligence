@@ -1059,10 +1059,43 @@
     else applyDecision(ids, type);
   }
 
+  // ---------------- top layer ----------------
+  // En öppen modal dialog ritas överst och gör resten av sidan inert. Menyn och
+  // toasten flyttas därför in i den översta öppna dialogen medan de visas, och
+  // tillbaka till sidan när den stängs. Ordningen följer när dialogerna öppnades.
+  const modals = [];
+  const isModal = (dialog) => { try { return dialog.matches(":modal"); } catch { return dialog.open; } };
+  function trackModals(records) {
+    for (const { target } of records) {
+      const i = modals.indexOf(target);
+      if (i >= 0) modals.splice(i, 1);
+      if (target.open && isModal(target)) modals.push(target);
+    }
+  }
+  const modalWatch = new MutationObserver(trackModals);
+  document.querySelectorAll("dialog").forEach((dialog) => {
+    if (dialog.open && isModal(dialog)) modals.push(dialog);
+    modalWatch.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+  });
+  function topLayer() {
+    trackModals(modalWatch.takeRecords());
+    return modals.filter((dialog) => dialog.open && dialog.isConnected).at(-1) || document.body;
+  }
+  function raise(el) {
+    const host = topLayer();
+    if (el.parentElement !== host) host.append(el);
+  }
+  document.addEventListener("close", (event) => {
+    if (!(event.target instanceof HTMLDialogElement)) return;
+    if (event.target.contains(els.menu)) { closeMenu(); document.body.append(els.menu); }
+    if (event.target.contains(els.toast)) raise(els.toast);
+  }, true);
+
   // ---------------- context menu (one place for "Flytta till") ----------------
   let menuIds = [];
   function openMenu(ids, x, y, anchor) {
     menuIds = ids;
+    raise(els.menu);
     const single = ids.length === 1 ? state.byId.get(ids[0]) : null;
     const hasManual = ids.some((id) => state.labels[id]?.type);
     const isHidden = ids.every((id) => state.labels[id]?.hidden);
@@ -1156,6 +1189,7 @@
   let toastTimer = 0;
   function toast(text, withUndo = false) {
     els.toast.innerHTML = `<span>${esc(text)}</span>${withUndo ? '<button type="button" class="link" data-undo>Ångra</button>' : ""}`;
+    raise(els.toast);
     els.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { els.toast.hidden = true; }, withUndo ? 9000 : 5000);
@@ -1549,7 +1583,10 @@
     if (event.target.closest("[data-map-action='marked']")) view.fitMarked();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !els.menu.hidden) closeMenu();
+    if (event.key !== "Escape" || els.menu.hidden) return;
+    // I en dialog stänger Esc först menyn; nästa Esc stänger dialogen.
+    if (els.menu.parentElement !== document.body) event.preventDefault();
+    closeMenu();
   });
 
   window.LeakApp = { state, reanalyze, render, applyDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList };

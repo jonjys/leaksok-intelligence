@@ -97,6 +97,66 @@ const sections=[
     assert.deepEqual(pc.errors,[]);
     await pc.context.close();
   }],
+  ['Ändra beslut och toast i grafdialogen',async browser=>{
+    const {context,page,errors}=await open(browser,{...phone,viewport:{width:360,height:740}});
+    const id=await page.locator('.today-card[data-meter]').first().getAttribute('data-meter');
+    await page.locator('.today-card[data-meter] [data-f="chart"]').first().tap();
+    await page.waitForSelector('#chartDialog[open]');
+    await page.locator('#chartDialogDetail [data-act="worklist"]').tap();
+    assert.match(await page.locator('#toast').textContent(),/lagda i arbetslistan/);
+    assert.equal(await hit(page,'#toast'),'self','Bekräftelsen syns ovanför dialogen');
+    await page.locator('#chartDialogDetail [data-act="menu"]').tap();
+    assert.equal(await hit(page,'#contextMenu [data-decision="interesting"]'),'self','Menyn ligger ovanför den öppna dialogen');
+    await page.locator('#contextMenu [data-decision="interesting"]').tap({timeout:3000});
+    assert.equal(await page.evaluate(id=>state.labels[id]?.type,id),'interesting','Beslutet sparades från grafdialogen');
+    assert.equal(await page.evaluate(()=>document.getElementById('chartDialog').open),true,'Dialogen är kvar');
+    await page.waitForSelector('#toast [data-undo]');
+    assert.equal(await hit(page,'#toast [data-undo]'),'self','Toasten syns ovanför dialogen');
+    await page.locator('#toast [data-undo]').tap({timeout:3000});
+    assert.equal(await page.evaluate(id=>state.labels[id]?.type,id),undefined,'Ångra fungerar i dialogen');
+    // Konstaterad läcka öppnar formuläret ovanpå grafen; toasten följer med tillbaka.
+    await page.locator('#chartDialogDetail [data-act="menu"]').tap();
+    await page.locator('#contextMenu [data-decision="leak"]').tap({timeout:3000});
+    await page.waitForSelector('#decisionDialog[open]');
+    await page.locator('#decisionSave').tap();
+    assert.equal(await page.evaluate(id=>state.labels[id]?.type,id),'leak');
+    assert.equal(await page.evaluate(()=>document.getElementById('decisionDialog').open),false);
+    assert.equal(await hit(page,'#toast [data-undo]'),'self','Toasten syns i grafdialogen när formuläret stängts');
+    await page.locator('#chartDialog [data-close]').tap();
+    assert.equal(await page.evaluate(()=>document.getElementById('chartDialog').open),false);
+    await page.waitForFunction(()=>document.getElementById('toast').parentElement===document.body,null,{timeout:2000}).catch(()=>{});
+    assert.deepEqual([await parentOf(page,'toast'),await parentOf(page,'contextMenu'),await page.locator('#contextMenu').isVisible()],['BODY','BODY',false],'Toast och meny tillbaka på sidan när dialogen stängs');
+    assert.deepEqual(errors,[]);
+    await context.close();
+    // Datorn: menyn går att använda i dialogen, Esc stänger först menyn och sedan dialogen.
+    const pc=await open(browser,desktop),p=pc.page;
+    const other=await p.locator('#rows tr.row').first().getAttribute('data-id');
+    await p.evaluate(id=>LeakApp.openChart(id),other);
+    await p.waitForSelector('#chartDialog[open]');
+    await p.locator('#chartDialogDetail [data-act="menu"]').click();
+    assert.equal(await hit(p,'#contextMenu [data-decision="interesting"]'),'self');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('#contextMenu').isVisible(),false,'Esc stänger menyn');
+    assert.equal(await p.evaluate(()=>document.getElementById('chartDialog').open),true,'Esc stänger inte dialogen samtidigt');
+    await p.locator('#chartDialogDetail [data-act="menu"]').click();
+    await p.locator('#chartDialogTitle').click();
+    assert.equal(await p.locator('#contextMenu').isVisible(),false,'Klick utanför stänger menyn');
+    await p.locator('#chartDialogDetail [data-act="menu"]').click();
+    await p.locator('#contextMenu [data-decision="interesting"]').click({timeout:3000});
+    assert.equal(await p.evaluate(id=>state.labels[id]?.type,other),'interesting');
+    assert.equal(await hit(p,'#toast [data-undo]'),'self');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.evaluate(()=>document.getElementById('chartDialog').open),false,'Esc stänger dialogen när menyn är stängd');
+    await p.waitForFunction(()=>document.getElementById('toast').parentElement===document.body,null,{timeout:2000}).catch(()=>{});
+    assert.equal(await parentOf(p,'toast'),'BODY');
+    // Utanför dialoger: menyn öppnas på sidan och Esc stänger den som förut.
+    await p.locator('#rows tr.row').first().locator('[data-act="menu"]').click();
+    assert.equal(await parentOf(p,'contextMenu'),'BODY');
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('#contextMenu').isVisible(),false);
+    assert.deepEqual(pc.errors,[]);
+    await pc.context.close();
+  }],
 ];
 
 (async()=>{
