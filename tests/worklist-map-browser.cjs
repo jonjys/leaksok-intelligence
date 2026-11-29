@@ -42,6 +42,39 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
       // Tas en mätare bort ur arbetslistan försvinner den från listan direkt.
       await page.evaluate(id=>{state.tripList=state.tripList.filter(e=>e.id!==id);LeakApp.render();},picked[0]);
       assert.equal(await page.locator('#rows tr.row').count(),picked.length-1);
+      if(viewport.width>760){
+        page.on('dialog',d=>d.accept());
+        const pins=()=>page.evaluate(()=>[...document.querySelectorAll('#map .map-pin')].map(p=>p.dataset.meterId).filter(Boolean));
+        // Dokumenterat flöde: markera, Lägg i arbetslista, Visa på karta. Ta bort
+        // tar då mätaren från kartan, även när den fortfarande var markerad.
+        await page.locator('#openWorklist').click();
+        await page.locator('#worklistDialog [data-act="clear"]').click();
+        await page.locator('#worklistDialog [data-act="close"]').click();
+        await page.evaluate(()=>LeakApp.setList('suspect',null,'list'));
+        const marked=await page.$$eval('#rows tr.row',t=>t.slice(0,3).map(r=>r.dataset.id));
+        for(const id of marked){await page.evaluate(()=>LeakApp.setList('suspect',null,'list'));await page.locator(`#rows tr.row[data-id="${id}"] [data-mark]`).check();}
+        await kit.selectionAction(page,'worklist');
+        await page.locator('#openWorklist').click();
+        await page.locator('#worklistDialog [data-act="map"]').click();
+        await page.waitForFunction(ids=>ids.every(id=>document.querySelector(`#map .map-pin[data-meter-id="${id}"]`)),marked);
+        await page.locator('#openWorklist').click();
+        await page.locator(`#worklistDialog tr[data-id="${marked[0]}"] [data-remove]`).click();
+        await page.locator('#worklistDialog [data-act="close"]').click();
+        await page.waitForFunction(id=>!document.querySelector(`#map .map-pin[data-meter-id="${id}"]`),marked[0],{timeout:5000}).catch(()=>{});
+        assert.equal(await page.evaluate(id=>state.marked.has(id),marked[0]),false,'Borttagen mätare är inte längre markerad');
+        assert.ok(!(await pins()).includes(marked[0]),'Borttagen mätare försvinner från kartan');
+        assert.ok((await pins()).includes(marked[1]),'Övriga mätare i arbetslistan finns kvar på kartan');
+        // Ta bort valda och Töm listan släpper också markeringen och fokus.
+        await page.locator('#openWorklist').click();
+        await page.locator(`#worklistDialog tr[data-id="${marked[1]}"] [data-pick]`).check();
+        await page.locator('#worklistDialog [data-act="remove"]').click();
+        assert.equal(await page.evaluate(id=>state.marked.has(id),marked[1]),false);
+        await page.locator('#worklistDialog [data-act="clear"]').click();
+        await page.locator('#worklistDialog [data-act="close"]').click();
+        assert.equal(await page.evaluate(()=>state.marked.size),0,'Töm listan släpper markeringarna');
+        assert.equal(await page.evaluate(()=>state.focusId),'');
+
+      }
       fs.mkdirSync('test-results',{recursive:true});
       await page.screenshot({path:`test-results/worklist-map-${viewport.width}.png`});
       assert.deepEqual(errors,[]);

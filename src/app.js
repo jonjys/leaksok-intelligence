@@ -1226,6 +1226,12 @@
     onFocus: (id, ids) => { ids.forEach((pickedId) => state.marked.add(pickedId)); setFocus(id); render(); },
     getComment: (id) => state.labels[id]?.comment ?? state.labels[id]?.note ?? "",
     setComment: (id, text) => { setComment(id, text); },
+    // En mätare som tas bort ur arbetslistan släpper också sin markering, så
+    // att den försvinner från kartan direkt.
+    onRemove: (ids) => {
+      ids.forEach((id) => state.marked.delete(id));
+      if (state.list === "worklist" && ids.includes(state.focusId)) state.focusId = "";
+    },
     persist: () => persist(), onChange: () => render(), notify: (t) => toast(t),
     onShowMap: () => setList("worklist", null, "map"),
   });
