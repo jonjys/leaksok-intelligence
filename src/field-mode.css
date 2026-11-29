@@ -105,7 +105,9 @@
   body.field-mode > .context-menu { z-index: 960; }
 
   body.field-mode .field-more:not([hidden]) { display: flex; position: fixed; inset: 0; z-index: 1000; background: #0B1A2E99; align-items: flex-end; }
-  .field-more-sheet { width: 100%; background: var(--f-paper); border-radius: 20px 20px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+  /* Arket rullar inom skärmen när det inte får plats, t.ex. i liggande läge.
+     En remsa ovanför arket syns alltid, så ett tryck utanför stänger det. */
+  .field-more-sheet { width: 100%; max-height: calc(100% - 32px); overflow-y: auto; overscroll-behavior: contain; background: var(--f-paper); border-radius: 20px 20px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
   .field-more-sheet button { min-height: 52px; border: 0; border-radius: 14px; background: #fff; color: var(--f-ink); font-weight: 900; font-size: 16px; text-align: left; padding: 0 16px; display: flex; justify-content: space-between; align-items: center; }
   .field-more-sheet button b { background: var(--f-amber); border-radius: 999px; padding: 2px 10px; }
   .field-more-sheet .field-more-close { background: var(--f-ink); color: #fff; justify-content: center; }

@@ -157,6 +157,27 @@ const sections=[
     assert.deepEqual(pc.errors,[]);
     await pc.context.close();
   }],
+  ['Mer går att nå i liggande läge',async browser=>{
+    const {context,page,errors}=await open(browser,{viewport:{width:740,height:360},hasTouch:true,isMobile:true});
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('field-mode')),true,'740 px bred är fortfarande fältläge');
+    await page.locator('#fieldNav [data-tab="more"]').tap();
+    const first=await page.locator('#fieldMore [data-more="import"]').boundingBox();
+    assert.ok(first.y>=0,`Importera syns direkt (y=${Math.round(first.y)})`);
+    const unreachable=await page.evaluate(()=>[...document.querySelectorAll('#fieldMore button')].filter(b=>{
+      b.scrollIntoView({block:'nearest'});
+      const r=b.getBoundingClientRect(),top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      return r.top<0||r.bottom>innerHeight||!(top===b||b.contains(top));
+    }).map(b=>b.dataset.more));
+    assert.deepEqual(unreachable,[],'Alla val i Mer går att rulla fram och trycka på');
+    // Ett tryck ovanför arket stänger det.
+    await page.touchscreen.tap(370,10);
+    assert.equal(await page.locator('#fieldMore').isVisible(),false,'Ett tryck utanför arket stänger Mer');
+    await page.locator('#fieldNav [data-tab="more"]').tap();
+    await page.locator('#fieldMore [data-more="worklist"]').tap({timeout:3000});
+    await page.waitForSelector('#worklistDialog[open]');
+    assert.deepEqual(errors,[]);
+    await context.close();
+  }],
 ];
 
 (async()=>{
