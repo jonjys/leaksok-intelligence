@@ -209,6 +209,52 @@ const sections=[
     assert.deepEqual(pc.errors,[]);
     await pc.context.close();
   }],
+  ['Välj ruta fungerar med fingret',async browser=>{
+    const {context,page,errors}=await open(browser,phone);
+    const cdp=await context.newCDPSession(page);
+    await page.locator('#fieldNav [data-tab="map"]').tap();
+    await mapReady(page);
+    const tool=page.locator('[data-map-tool="select"]');
+    await tool.tap();
+    assert.equal(await tool.getAttribute('aria-pressed'),'true');
+    const help=await page.locator('#mapStatus').textContent();
+    assert.doesNotMatch(help,/Esc/,'Ingen Esc-hänvisning på telefon');
+    assert.match(help,/Välj ruta igen/,'Talar om hur verktyget avbryts');
+    const mb=await page.locator('#map').boundingBox();
+    const x0=mb.x+110,y0=mb.y+30,x1=mb.x+mb.width-40,y1=mb.y+mb.height-60;
+    // Ett finger som drar i lugn takt och stannar innan det lyfts (ingen svepning).
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x0,y:y0}]});
+    for(let i=1;i<=10;i++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x0+(x1-x0)*i/10,y:y0+(y1-y0)*i/10}]});await page.waitForTimeout(16);}
+    await page.waitForTimeout(150);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await page.waitForFunction(()=>state.marked.size>0,null,{timeout:3000}).catch(()=>{});
+    assert.ok(await page.evaluate(()=>state.marked.size)>0,'En ruta dragen med fingret markerar mätare');
+    assert.equal(await tool.getAttribute('aria-pressed'),'false','Verktyget släpps efter rutan');
+    // Avbryt utan Esc: tryck på Välj ruta igen.
+    await tool.tap();await tool.tap();
+    assert.equal(await tool.getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('#mapStatus').textContent(),'Verktyget avbröts.');
+    // Utan aktivt verktyg rullar sidan som förut när fingret drar över kartan.
+    assert.notEqual(await page.evaluate(()=>getComputedStyle(document.getElementById('map')).touchAction),'none');
+    assert.deepEqual(errors,[]);
+    await context.close();
+    // Datorn: musen ritar rutan som förut och Esc avbryter.
+    const pc=await open(browser,desktop),p=pc.page;
+    await p.locator('.view-toggle [data-view="map"]').click();
+    await mapReady(p);
+    await p.locator('[data-map-tool="select"]').click();
+    assert.match(await p.locator('#mapStatus').textContent(),/Esc avbryter/);
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('[data-map-tool="select"]').getAttribute('aria-pressed'),'false');
+    await p.locator('[data-map-tool="select"]').click();
+    const mp=await p.locator('#map').boundingBox();
+    await p.mouse.move(mp.x+60,mp.y+40);await p.mouse.down();
+    await p.mouse.move(mp.x+mp.width-40,mp.y+mp.height-40,{steps:8});await p.mouse.up();
+    await p.waitForFunction(()=>state.marked.size>0,null,{timeout:3000});
+    assert.equal(await p.locator('[data-map-tool="select"]').getAttribute('aria-pressed'),'false');
+    assert.deepEqual(pc.errors,[]);
+    await pc.context.close();
+  }],
 ];
 
 (async()=>{

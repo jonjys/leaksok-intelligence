@@ -172,16 +172,24 @@
         setTool("");
       }
     });
-    map.on("mousedown", (e) => {
-      if (tool !== "select" || e.originalEvent?.button !== 0) return;
-      rectStart = e.latlng;
+    // Välj ruta byggs av pekarhändelser, så att både mus och finger ritar
+    // rutan. En telefon skickar inga mushändelser för ett drag. Medan verktyget
+    // är aktivt tar kartan emot fingret i stället för att sidan rullar
+    // (touch-action i styles.css).
+    el.addEventListener("pointerdown", (e) => {
+      if (tool !== "select" || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+      if (e.target.closest?.(".leaflet-control-container, .map-gate")) return;
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch { /* rutan fungerar ändå */ }
+      rectStart = map.mouseEventToLatLng(e);
       rect?.remove();
       rect = L.rectangle([rectStart, rectStart], { color: "#0f5e6e", weight: 2, dashArray: "6 5", fillOpacity: 0.1, interactive: false }).addTo(map);
     });
-    map.on("mousemove", (e) => { if (rectStart && rect) rect.setBounds(L.latLngBounds(rectStart, e.latlng)); });
-    map.on("mouseup", (e) => {
-      if (!rectStart || !rect) return;
-      const b = L.latLngBounds(rectStart, e.latlng);
+    el.addEventListener("pointermove", (e) => { if (rectStart && rect && e.isPrimary) rect.setBounds(L.latLngBounds(rectStart, map.mouseEventToLatLng(e))); });
+    el.addEventListener("pointercancel", (e) => { if (!rectStart || !e.isPrimary) return; rect?.remove(); rect = null; rectStart = null; });
+    el.addEventListener("pointerup", (e) => {
+      if (!rectStart || !rect || !e.isPrimary) return;
+      const b = L.latLngBounds(rectStart, map.mouseEventToLatLng(e));
       rectStart = null;
       rect.remove(); rect = null;
       const ids = entries.filter((x) => b.contains([x.lat, x.lng])).map((x) => x.id);
@@ -195,7 +203,7 @@
       el.dataset.tool = tool;
       if (tool === "select") map.dragging.disable(); else if (!touch) map.dragging.enable();
       el.parentElement?.querySelectorAll("[data-map-tool]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mapTool === tool)));
-      if (tool === "select") status("Dra en ruta runt mätarna som ska markeras. Esc avbryter.");
+      if (tool === "select") status(`Dra en ruta runt mätarna som ska markeras. ${touch ? "Tryck på Välj ruta igen för att avbryta." : "Esc avbryter."}`);
       if (tool === "valve") status("Klicka där ventilen ligger.");
       if (tool === "leak") status("Klicka där läckan hittades. Avståndet räknas från husnumrets kartpunkt.");
     }
@@ -405,8 +413,10 @@
       }, () => status("Kunde inte läsa GPS. Tillåt platsåtkomst."), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
     }
 
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tool) { rect?.remove(); rect = null; rectStart = null; setTool(""); status("Verktyget avbröts."); } });
-    return { update, setTool, setStyle, locate, fitResults, fitMarked: () => fitResults(true), invalidate: () => resizeMap(false), map };
+    // Esc, eller ett nytt tryck på verktygets knapp, avbryter.
+    function cancelTool() { rect?.remove(); rect = null; rectStart = null; setTool(""); status("Verktyget avbröts."); }
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tool) cancelTool(); });
+    return { update, setTool: (next) => (!next && tool ? cancelTool() : setTool(next)), setStyle, locate, fitResults, fitMarked: () => fitResults(true), invalidate: () => resizeMap(false), map };
   }
 
   function navigationUrl(meter) {
