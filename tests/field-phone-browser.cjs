@@ -255,6 +255,49 @@ const sections=[
     assert.deepEqual(pc.errors,[]);
     await pc.context.close();
   }],
+  ['Fältknapparna är stora nog för fingret',async browser=>{
+    const {context,page,errors}=await open(browser,{...phone,viewport:{width:360,height:740}});
+    await page.locator('#fieldNav [data-tab="list"]').tap();
+    const row=page.locator('#rows tr.row').first();
+    for(const [sel,name] of [['[data-act="menu"]','⋯'],['[data-act="expand"]','i']]){
+      const b=await row.locator(sel).boundingBox();
+      assert.ok(b.width>=44&&b.height>=44,`${name} på raden är ${Math.round(b.width)}x${Math.round(b.height)}`);
+    }
+    const box=await row.locator('[data-mark]').boundingBox();
+    assert.ok(box.width>=24&&box.height>=24,`Bockrutan är ${Math.round(box.width)}x${Math.round(box.height)}`);
+    // Hela kolumnen runt bockrutan markerar raden.
+    const cell=await row.locator('.c-check').boundingBox();
+    assert.ok(cell.width>=40&&cell.height>=44,`Bockrutans tryckyta är ${Math.round(cell.width)}x${Math.round(cell.height)}`);
+    await page.touchscreen.tap(cell.x+4,cell.y+cell.height-6);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(()=>[state.marked.size,LeakField.tab]),[1,'list'],'Ett tryck i bockrutans kolumn markerar raden');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Ingen sidledsrullning i Lista');
+    await row.locator('[data-act="menu"]').tap();
+    const small=await page.evaluate(()=>[...document.querySelectorAll('#contextMenu > button, #contextMenu summary')].filter(b=>b.getClientRects().length&&b.getBoundingClientRect().height<44).map(b=>b.textContent.trim()));
+    assert.deepEqual(small,[],'Menyvalen är minst 44 px höga');
+    await page.locator('#fieldNav [data-tab="today"]').tap();
+    assert.equal(await page.locator('#contextMenu').isVisible(),false,'Ett tryck utanför stänger menyn');
+    await page.locator('.today-card[data-meter] [data-f="map"]').first().tap();
+    await page.waitForFunction(()=>LeakField.tab==='map'&&state.focusId);
+    const low=await page.evaluate(()=>[...document.querySelectorAll('.focus-actions button, .map-tools > button, .map-more > summary')]
+      .filter(b=>b.getClientRects().length&&b.getBoundingClientRect().height<44).map(b=>`${b.textContent.trim()}:${Math.round(b.getBoundingClientRect().height)}`));
+    assert.deepEqual(low,[],'Kartans knappar är minst 44 px höga');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Ingen sidledsrullning på Karta');
+    assert.deepEqual(errors,[]);
+    await context.close();
+    // Datorn: knapparna har kvar sin storlek.
+    const pc=await open(browser,desktop),first=pc.page.locator('#rows tr.row').first();
+    for(const sel of ['[data-act="menu"]','[data-act="expand"]','[data-mark]']){
+      const b=await first.locator(sel).boundingBox();
+      assert.ok(b.height<32,`${sel} har datorstorlek (${Math.round(b.height)} px)`);
+    }
+    await pc.page.locator('.view-toggle [data-view="map"]').click();
+    await pc.page.locator('#rows tr.row [data-act="focus"]').first().click();
+    await pc.page.waitForFunction(()=>state.focusId);
+    assert.ok((await pc.page.locator('#focusNavigate').boundingBox()).height<32,'Kartans knappar har datorstorlek');
+    assert.deepEqual(pc.errors,[]);
+    await pc.context.close();
+  }],
 ];
 
 (async()=>{

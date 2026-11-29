@@ -115,4 +115,15 @@
   /* Lista och Karta i fältläge: större text och knappar. */
   body.field-mode .rail-select select { min-height: 48px; font-weight: 800; font-size: 16px; }
   body.field-mode .toolbar input[type="search"] { min-height: 48px; font-size: 16px; }
+  /* Tryckytor på minst 44 px. Hela bockrutans kolumn markerar raden. */
+  body.field-mode .meters tr.row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  body.field-mode .meters .c-check { display: flex; }
+  body.field-mode .c-check .mark-hit { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; min-height: 44px; cursor: pointer; }
+  body.field-mode .c-check input[data-mark] { width: 24px; height: 24px; margin: 0; }
+  body.field-mode .meters .c-menu { gap: 4px; }
+  body.field-mode .meters .c-menu .icon, body.field-mode .meters .row-info { width: 44px; min-width: 44px; height: 44px; min-height: 44px; font-size: 18px; }
+  body.field-mode .context-menu button { min-height: 44px; }
+  body.field-mode .context-menu summary { min-height: 44px; padding-top: 12px; padding-bottom: 12px; }
+  body.field-mode .focus-actions button, body.field-mode .map-tools button,
+  body.field-mode .map-more > summary, body.field-mode .map-more .menu-panel button { min-height: 44px !important; font-size: 14px; }
 }
