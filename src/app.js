@@ -257,7 +257,7 @@
         const file = files[i];
         setImportStatus(`Läser ${i + 1}/${files.length}: ${file.name}`);
         try {
-          const table = /\.csv$/i.test(file.name) ? Parse.parseCsvRows(await file.text()) : tableFromWorkbook(await file.arrayBuffer());
+          const table = /\.csv$/i.test(file.name) ? Parse.parseCsvRows(Parse.decodeCsv(await file.arrayBuffer())) : tableFromWorkbook(await file.arrayBuffer());
           const parsed = Parse.parseTable(table, { name: file.name, lastModified: file.lastModified });
           if (!parsed.rows.length) throw new Error("inga mätarrader hittades");
           const sig = signature(parsed.rows);

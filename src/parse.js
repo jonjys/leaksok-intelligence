@@ -82,24 +82,35 @@
       .map((value) => ({ value, count: headerLine.split(value).length - 1 }))
       .sort((a, b) => b.count - a.count)[0].value;
     const rows = [];
-    let row = [], value = "", quoted = false;
+    // Som Excel: bara ett citattecken först i fältet inleder ett citerat fält.
+    // Ett citattecken mitt i ett fält är ett vanligt tecken.
+    let row = [], value = "", quoted = false, fieldStart = true;
     for (let index = 0; index < source.length; index++) {
       const char = source[index];
-      if (char === '"') {
+      if (char === '"' && (quoted || fieldStart)) {
         if (quoted && source[index + 1] === '"') { value += '"'; index++; }
         else quoted = !quoted;
+        fieldStart = false;
       } else if (char === separator && !quoted) {
-        row.push(value); value = "";
+        row.push(value); value = ""; fieldStart = true;
       } else if ((char === "\n" || char === "\r") && !quoted) {
         if (char === "\r" && source[index + 1] === "\n") index++;
         row.push(value);
         if (row.some((cell) => cell !== "")) rows.push(row);
-        row = []; value = "";
-      } else value += char;
+        row = []; value = ""; fieldStart = true;
+      } else { value += char; fieldStart = false; }
     }
     row.push(value);
     if (row.some((cell) => cell !== "")) rows.push(row);
     return rows;
+  }
+
+  // CSV sparad från Excel på svensk Windows är ofta Windows-1252, inte UTF-8.
+  // Giltig UTF-8 läses som UTF-8; annars som Windows-1252.
+  function decodeCsv(buffer) {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+    catch { return new TextDecoder("windows-1252").decode(bytes); }
   }
 
   function findHeaderIndex(rows) {
@@ -262,6 +273,6 @@
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   }
 
-  return { DISTRICTS, districtOf, parseNumber, parseDate, fromExcelSerial, dateFromFileName, parseCsvRows, findHeaderIndex, mapColumns, parseTable, areaOf, cleanText, normalizeAddressId, localDate };
+  return { DISTRICTS, districtOf, parseNumber, parseDate, fromExcelSerial, dateFromFileName, parseCsvRows, decodeCsv, findHeaderIndex, mapColumns, parseTable, areaOf, cleanText, normalizeAddressId, localDate };
 }));
 

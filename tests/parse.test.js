@@ -105,3 +105,29 @@ test("jämförelse mot tidigare datum interpolerar aldrig", () => {
   assert.equal(zero.percent, null);
   assert.equal(zero.delta, 4);
 });
+
+test("ett citattecken mitt i ett fält är ett vanligt tecken och sväljer inte resten av filen", () => {
+  const lines = ["Serienummer;Adress;Senaste avläsning;Senaste värde"];
+  for (let i = 0; i < 10; i++) lines.push(`${100 + i};${i === 2 ? 'STORGATAN 5" A TUMBA' : `STORGATAN ${i} TUMBA`};2026-09-29 04:00;${i + 1}`);
+  const parsed = Parse.parseTable(Parse.parseCsvRows(lines.join("\n")), { name: "x 2026-09-29.csv" });
+  assert.equal(parsed.rows.length, 10);
+  assert.equal(parsed.rows[2].address, 'STORGATAN 5" A TUMBA');
+  assert.equal(parsed.rows[2].current, 3);
+  assert.equal(parsed.rows[9].id, "109");
+  // Citat i början av ett fält fungerar som förut, även med dubblerade citattecken.
+  assert.deepEqual(Parse.parseCsvRows('a;"b;c";d\n"x ""y""";2;3'), [["a", "b;c", "d"], ['x "y"', "2", "3"]]);
+});
+
+test("CSV läses som UTF-8 och annars som Windows-1252 (Excel på svensk Windows)", () => {
+  const cp1252 = (s) => Uint8Array.from([...s].map((c) => ({ "ä": 0xe4, "Ä": 0xc4, "ö": 0xf6, "Ö": 0xd6, "å": 0xe5, "Å": 0xc5, "é": 0xe9 }[c] ?? c.charCodeAt(0))));
+  const text = "Serienummer;Adress;Område;Senaste avläsning;Senaste värde;Genomsnittsvärde;Maxvärde\r\n111;GRÖDINGEVÄGEN 1 GRÖDINGE 14750;GRÖDINGE;2026-09-29 04:00;5;4;9\r\n";
+  const ansi = Parse.decodeCsv(cp1252(text).buffer);
+  assert.equal(ansi, text);
+  const parsed = Parse.parseTable(Parse.parseCsvRows(ansi), { name: "x 2026-09-29.csv" });
+  assert.equal(parsed.rows[0].address, "GRÖDINGEVÄGEN 1 GRÖDINGE 14750");
+  assert.equal(parsed.rows[0].current, 5);
+  // UTF-8, med och utan BOM, läses som förut.
+  const utf8 = new TextEncoder().encode(text);
+  assert.equal(Parse.decodeCsv(utf8.buffer), text);
+  assert.equal(Parse.decodeCsv(Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8])).replace(/^﻿/, ""), text);
+});
