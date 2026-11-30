@@ -11,13 +11,9 @@
   const PROFILE_KEY = "leaksok-intelligence-profile";
   const VIEW_KEY = "leaksok_workspace_view_v1";
 
-  // Field facts registered before the app existed. Saved decisions override them.
-  const knownCases = {
-    "53843859": { type: "repaired", address: "ALHAGSVÄGEN 58 -60 NORSBORG 14559", serial: "53843859", note: "Bekräftad läcka cirka 50-55 m från servisventilen vid nr 58. Lagad 2026-08-23 cirka 12:30; avläsning 17 kl. 13:01.", at: "2026-08-23T12:30:00+02:00", confirmedDate: "2026-08-23", repairedDate: "2026-08-23", distanceMeters: 55, lineType: "SV", source: "inbyggt facit" },
-    "23571762": { type: "seasonal", address: "ALICE TEGNÉRS VÄG 23 TULLINGE 14638", serial: "23571762", note: "Känt värmepanne-/säsongsmönster.", at: "2026-08-23T00:00:00+02:00", notedDate: "2026-08-23", source: "inbyggt facit" },
-    "23571905": { type: "repaired", address: "BROÄNGSVÄGEN 22 TUMBA 14732", serial: "23571905", note: "Historisk läcka lagad. Högt gammalt max ska inte ensamt ge aktiv varning.", at: "2026-08-23T00:00:00+02:00", repairedDate: "2026-08-23", source: "inbyggt facit" },
-    "12777229": { type: "leak", address: "VATTRAVÄGEN 8 UTTRAN 14763", serial: "12777229", note: "Bekräftat aktivt exempel i träningsunderlaget.", at: "2026-08-23T00:00:00+02:00", confirmedDate: "2026-08-23", source: "inbyggt facit" },
-  };
+  // Inga verkliga mätare, adresser eller utfall i den publika koden. Beslut
+  // som en äldre version lade in som "inbyggt facit" finns kvar i de profiler
+  // och säkerhetskopior där de redan sparats.
 
   const LISTS = [
     { key: "today", label: "Nytt i dag", test: (m) => m.isNewToday, hint: "Nya signaler i senaste exporten" },
@@ -110,8 +106,8 @@
 
   // ---------------- storage ----------------
   function loadLabelBackup() {
-    try { return { ...knownCases, ...JSON.parse(localStorage.getItem(LABEL_BACKUP_KEY) || "{}") }; }
-    catch { return { ...knownCases }; }
+    try { return { ...JSON.parse(localStorage.getItem(LABEL_BACKUP_KEY) || "{}") }; }
+    catch { return {}; }
   }
   function readView() { try { return localStorage.getItem(VIEW_KEY) === "map" ? "map" : "list"; } catch { return "list"; } }
   function profileConfig() { try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"); } catch { return null; } }
@@ -206,7 +202,7 @@
         state.historyDirty = false;
         state.tripList = Array.isArray(snapshot.tripList) ? snapshot.tripList : [];
         const local = state.labels;
-        state.labels = { ...knownCases, ...(snapshot.labels || {}) };
+        state.labels = { ...(snapshot.labels || {}) };
         const time = (l) => Math.max(Date.parse(l?.at || "") || 0, Date.parse(l?.visibilityUpdatedAt || "") || 0, Date.parse(l?.commentAt || "") || 0);
         for (const [id, label] of Object.entries(local)) if (time(label) > time(state.labels[id])) state.labels[id] = label;
       }

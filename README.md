@@ -35,7 +35,7 @@ Anslutningen och behandlade filers namn, storlek och ändringstid sparas med den
 
 Om webbläsaren behöver läsbehörighet igen visas **Tillåt läsning**. Mappen läses bara; inget skrivs till den. **Koppla från** behåller historiken. Rensning av importer stoppar även mappimporten. På mobil och i webbläsare utan mappstöd fungerar vanlig flerfilsimport och dra-och-släpp.
 
-**Mer → Säkerhetskopiera hela arbetsytan** sparar historik, beslut, kommentarer och arbetslista i en versionerad JSON-fil. **Återställ säkerhetskopia** validerar filen och visar innehållets antal innan den läggs till. Befintliga exporter behålls, dubbletter undviks och nyare beslut, kommentarer och synlighetsändringar jämförs separat. En export känns igen som vid import, på exportdatum, antal rader och avläsningar. Har den kompletterats efter säkerhetskopian, till exempel med en infokod, behålls den nyare versionen. **Ta bort manuellt beslut** sparas med tid, så ett äldre beslut i en säkerhetskopia eller i det inbyggda facit tar inte tillbaka platsen. Äldre beslutskopior stöds också. Profilkod och mappbehörigheter ingår inte. Återställningen lagras i en transaktion innan arbetsytan byts.
+**Mer → Säkerhetskopiera hela arbetsytan** sparar historik, beslut, kommentarer och arbetslista i en versionerad JSON-fil. **Återställ säkerhetskopia** validerar filen och visar innehållets antal innan den läggs till. Befintliga exporter behålls, dubbletter undviks och nyare beslut, kommentarer och synlighetsändringar jämförs separat. En export känns igen som vid import, på exportdatum, antal rader och avläsningar. Har den kompletterats efter säkerhetskopian, till exempel med en infokod, behålls den nyare versionen. **Ta bort manuellt beslut** sparas med tid, så ett äldre beslut i en säkerhetskopia eller i webbläsarens kopia tar inte tillbaka platsen. Äldre beslutskopior stöds också. Profilkod och mappbehörigheter ingår inte. Återställningen lagras i en transaktion innan arbetsytan byts.
 
 ## Morgonflöde
 
@@ -103,7 +103,7 @@ Ett separat analyslager söker samtidiga ökningar på minst tre olika adresser.
 
 Fem exporter (22, 23, 24, 25 och 28 sep) granskades lokalt; filerna finns inte i repot. Varje export innehåller bara senaste avläsningen per mätare: 3 012 mätare, 16 utan värde och datum, 1 972 återexporterade rader (räknas en gång), 0 konflikter. Mätare med 5/4/3/2/1/0 unika avläsningsdagar: 1 960/420/214/120/282/16. 26–27 sep saknas helt eftersom ingen export gjordes. Import i olika ordning, i omgångar och omimport ger identiskt resultat. Mönstren finns anonymiserade i `tests/real-patterns.test.js`.
 
-Materialet räcker inte för gradvis trend (kräver ≥ 8 avläsningar över 14 dagar), säsong eller *Åk ut* (≥ 5 avläsningar under ≥ 5 dagar efter en förändring). De fallen täcks av syntetiska tester. Inga läckor är bekräftade av fältfacit i materialet utöver appens inbyggda facit.
+Materialet räcker inte för gradvis trend (kräver ≥ 8 avläsningar över 14 dagar), säsong eller *Åk ut* (≥ 5 avläsningar under ≥ 5 dagar efter en förändring). De fallen täcks av syntetiska tester. Inga läckor är bekräftade av fältfacit i materialet. Den publika koden innehåller inga verkliga mätare, adresser eller utfall; fältfacit registreras som beslut i den egna arbetsytan.
 
 ## Begränsningar
 

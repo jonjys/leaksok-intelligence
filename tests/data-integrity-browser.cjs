@@ -25,7 +25,8 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
   try {
     const exports = buildDailyExports({ meters: 60, days: 6 });
     const csv = exports.map(f => ({ name: f.name, text: toCsv(f.rows) }));
-    let backupAfterReset;
+    let backupAfterReset, olderCopy;
+    const resetId = '20000002';
     {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await context.newPage(), errors = [];
@@ -58,17 +59,23 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       assert.equal(await page.evaluate(() => state.byId.get('20000001').category), 'customer_side');
       assert.equal(await page.evaluate(() => state.byId.get('20000001').codes.leak), true);
 
-      // 3. Ett inbyggt facit som återställts till automatisk bedömning kommer
-      // inte tillbaka vid upplåsning, även om webbläsarens kopia saknas.
-      await page.evaluate(() => LeakApp.applyDecision(['53843859'], 'auto'));
+      // 3. Ett beslut som återställts till automatisk bedömning kommer inte
+      // tillbaka vid upplåsning, även när webbläsarens kopia av besluten är
+      // äldre (som efter en krasch mellan sparningarna).
+      await page.evaluate(id => LeakApp.applyDecision([id], 'repaired', { repairedDate: '2026-09-28' }), resetId);
+      await page.evaluate(async () => LeakStorage.load(state.profileId));
+      olderCopy = await page.evaluate(() => localStorage.getItem('leaksok-intelligence-labels'));
+      assert.equal(JSON.parse(olderCopy)[resetId].type, 'repaired');
+      await page.waitForTimeout(5);
+      await page.evaluate(id => LeakApp.applyDecision([id], 'auto'), resetId);
       // load väntar tills sparningen är klar.
-      assert.ok(await page.evaluate(async () => (await LeakStorage.load(state.profileId)).labels['53843859'].at));
+      assert.ok(await page.evaluate(async id => (await LeakStorage.load(state.profileId)).labels[id].at, resetId));
       backupAfterReset = await page.evaluate(() => LeakBackup.stringify(state));
-      await page.evaluate(() => localStorage.removeItem('leaksok-intelligence-labels'));
+      await page.evaluate(copy => localStorage.setItem('leaksok-intelligence-labels', copy), olderCopy);
       await page.reload(); await kit.unlock(page, null, '1234');
       // Upplåsningen analyserar historiken efter att dialogen stängts.
       await page.waitForFunction(() => state.files.length === 6 && state.byId.has('20000001'));
-      assert.equal(await page.evaluate(() => state.labels['53843859'].type), undefined, 'Upplåsningen behåller automatisk bedömning');
+      assert.equal(await page.evaluate(id => state.labels[id].type, resetId), undefined, 'Upplåsningen behåller automatisk bedömning');
       assert.equal(await page.evaluate(() => state.files.length), 6);
       assert.equal(await page.evaluate(() => state.byId.get('20000001').category), 'customer_side');
 
@@ -105,16 +112,17 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       await context.close();
     }
 
-    // 6. En ny profil: facit som återställts till automatisk
-    // bedömning följer med säkerhetskopian.
+    // 6. En ny profil på en enhet med en äldre beslutskopia: nollställningen
+    // i säkerhetskopian vinner över det äldre beslutet.
     {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      await context.addInitScript(copy => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('leaksok-intelligence-labels', copy); sessionStorage.setItem('seeded', '1'); } }, olderCopy);
       const page = await context.newPage(), errors = [];
       page.on('pageerror', e => errors.push(e.message)); await kit.routeExternal(page);
       await page.goto('http://127.0.0.1:4196/'); await kit.unlock(page, 'Ny', '1234');
-      assert.equal(await page.evaluate(() => state.labels['53843859'].type), 'repaired');
+      assert.equal(await page.evaluate(id => state.labels[id].type, resetId), 'repaired');
       await restore(page, backupAfterReset);
-      assert.equal(await page.evaluate(() => state.labels['53843859'].type), undefined, 'Säkerhetskopians automatiska bedömning vinner över facit');
+      assert.equal(await page.evaluate(id => state.labels[id].type, resetId), undefined, 'Säkerhetskopians automatiska bedömning vinner över ett äldre beslut');
       assert.deepEqual(errors, []);
       await context.close();
     }
