@@ -97,6 +97,18 @@
   };
 
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Webbläsarens egna fel kommer ofta på engelska. Samma besked på svenska;
+  // appens egna felmeddelanden är redan svenska och visas som de är.
+  function errorText(error) {
+    const name = error?.name || "";
+    if (name === "QuotaExceededError") return "lagringsutrymmet på enheten är fullt. Spara en säkerhetskopia och frigör utrymme";
+    if (name === "NotReadableError") return "filen kunde inte läsas. Är den öppen i ett annat program?";
+    if (name === "NotFoundError") return "filen finns inte längre";
+    if (name === "SecurityError" || name === "NotAllowedError") return "webbläsaren tillät inte åtkomsten";
+    if (name === "InvalidStateError" || name === "UnknownError" || name === "VersionError") return "den lokala lagringen svarade inte. Ladda om sidan och försök igen";
+    if (name === "AbortError") return "åtgärden avbröts";
+    return error?.message || "okänt fel";
+  }
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const norm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
   const num = Engine.fmtNum;
@@ -128,7 +140,7 @@
       renderSource();
       return true;
     } catch (error) {
-      state.storageError = `Kunde inte spara lokalt: ${error.message}`;
+      state.storageError = `Kunde inte spara lokalt: ${errorText(error)}`;
       toast(state.storageError);
       renderSource();
       return false;
@@ -208,7 +220,7 @@
       }
     } catch (error) {
       state.profileId = null;
-      els.profileStatus.textContent = `Historiken kunde inte öppnas: ${error.message}. Inget har skrivits över.`;
+      els.profileStatus.textContent = `Historiken kunde inte öppnas: ${errorText(error)}. Inget har skrivits över.`;
       return;
     }
     els.profileDialog.close();
@@ -281,7 +293,7 @@
           added++;
           accepted.push(file.name);
         } catch (error) {
-          errors.push(`${file.name}: ${error.message}`);
+          errors.push(`${file.name}: ${errorText(error)}`);
           // Ett läsfel eller en Excel-läsare som inte hunnit laddas är tillfälligt:
           // mappimporten försöker igen vid nästa kontroll. Bara filer som
           // faktiskt lästs och underkänts väntar tills de ändras.
@@ -312,7 +324,7 @@
         state.files = previous;
         state.historyDirty = previousDirty;
         reanalyze(true);
-        setImportStatus(`Importen avbröts, inget sparades: ${error.message}`);
+        setImportStatus(`Importen avbröts, inget sparades: ${errorText(error)}`);
         return { saved: false, accepted: [] };
       }
       const saved = state.historyDirty || state.storageError ? await persist(true) : true;
@@ -382,7 +394,7 @@
   $("sourceResume").addEventListener("click", async () => { await folderImport.resume(); renderSource(); });
   $("sourceCheck").addEventListener("click", async () => { await folderImport.scan(); renderSource(); });
   $("sourceDisconnect").addEventListener("click", async () => {
-    try { await folderImport.disconnect(); renderSource(); } catch (error) { toast(`Kunde inte koppla från: ${error.message}`); }
+    try { await folderImport.disconnect(); renderSource(); } catch (error) { toast(`Kunde inte koppla från: ${errorText(error)}`); }
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) folderImport.scan(); });
   window.addEventListener("focus", () => folderImport.scan());
@@ -910,7 +922,7 @@
       lastMapKey = "";
       setFocus(addressMeter.id, { scroll: false });
       reanalyze();
-    } catch (error) { $("addressError").textContent = error.message; }
+    } catch (error) { $("addressError").textContent = errorText(error); }
   }
   $("addressForm").addEventListener("submit", event => { event.preventDefault(); saveAddress($("addressInput").value); });
   $("addressReset").addEventListener("click", () => saveAddress(""));
@@ -1306,7 +1318,7 @@
       $("restoreError").textContent = "";
       $("restoreApply").disabled = false;
       $("restoreDialog").showModal();
-    } catch (error) { toast(`Kunde inte öppna säkerhetskopian: ${error.message}`); }
+    } catch (error) { toast(`Kunde inte öppna säkerhetskopian: ${errorText(error)}`); }
     finally { event.target.value = ""; }
   });
   $("restoreApply").addEventListener("click", async () => {
@@ -1331,7 +1343,7 @@
       renderSource();
       setImportStatus(`${state.files.length} exporter i historiken · arbetsytan återställd och sparad.`);
       toast("Säkerhetskopian tillagd. Befintlig historik och nyare beslut har behållits.");
-    } catch (error) { $("restoreError").textContent = `Kunde inte återställa: ${error.message}. Befintlig arbetsyta finns kvar.`; }
+    } catch (error) { $("restoreError").textContent = `Kunde inte återställa: ${errorText(error)}. Befintlig arbetsyta finns kvar.`; }
     finally { state.importing = false; $("restoreApply").disabled = false; }
   });
   async function clearFiles() {
@@ -1339,7 +1351,7 @@
     if (window.LeakAI?.busy?.()) { toast("Vänta tills AI-granskningen är klar."); return; }
     if (!confirm(`Rensa ${state.files.length} importerade filer på den här enheten? Manuella beslut, kommentarer och arbetslistan behålls.`)) return;
     try { await folderImport.disconnect(); }
-    catch (error) { toast(`Kunde inte stoppa mappimporten: ${error.message}. Inget har rensats.`); return; }
+    catch (error) { toast(`Kunde inte stoppa mappimporten: ${errorText(error)}. Inget har rensats.`); return; }
     const previous = state.files;
     const previousDirty = state.historyDirty;
     state.files = [];

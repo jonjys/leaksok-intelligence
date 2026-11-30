@@ -13,6 +13,10 @@ Adressunderlaget är begränsat till Botkyrka och hämtas gemensamt, utan mätar
 
 Mätarpanelen visar senaste brusvärde, förändring sedan föregående avläsning, analyspoäng, underlag och nästa steg. **Visa graf & underlag** öppnar hela grafen och utfällbara jämförelser, bedömningar och poäng. Datakvalitet visas direkt vid tunt underlag, gammal/saknad avläsning, värdekonflikt eller DRY. Grafens korta datatäckning kan utvecklas med **Så läser du grafen**; importspårningen finns kvar separat.
 
+## Utseende
+
+Hela appen har fältlägets identitet: djupt bläck för ram och sidofält, varmt papper som yta, signalrött för Åk ut, gult för det som är nytt eller valt och blått för AI. Morgonöversiktens nyckeltal är solida färgblock med tunga siffror, som Idag på telefonen. Identiteten ligger i `src/brand.css`, som bara sätter färg, vikt, kant och skugga; storlekar och avstånd är oförändrade. Webbläsarens egna felmeddelanden, till exempel full lagring eller en fil som inte går att läsa, visas på svenska.
+
 ## Fältläge på telefon
 
 På skärmar under 761 px startar LeakSök i fältläge. **Idag** visar hur många som är värda att lyssna på, tre block (Åk ut, Nytt 14 dagar och mätare i arbetslistan) och kort för Åk ut, områdessignaler och nya ökningar, med stort värde, ökning, minigraf och knapparna Kör hit, + Lista, Graf och Karta. Bottenmenyn har Idag, Karta, Lista och Mer. Under Mer finns import, arbetslista, arbetslistan på karta, AI-granskning, säkerhetskopia och lås. Listan **Nytt 14 dagar** visar Misstänk och Åk ut vars ökning började de senaste 14 dagarna: ett nivåskifte räknas från skiftdagen, en ny signal från den förhöjda avläsningen och en gradvis ökning från där trenden börjar. En stabil nivå, en tillfällig topp eller en mätare som bara lyfts av Kamstrups rang är inte ny. Datorvyn är oförändrad.
