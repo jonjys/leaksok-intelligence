@@ -138,8 +138,8 @@ test('Address formats with spaced or missing postcode still require exact house'
 test('Excel address variants normalize ranges, house letters, commas and attached numbers', () => {
   const { api } = mapHarness();
   for (const [address, house] of [
-    ['ALHAGSVÄGEN 58 -60 NORSBORG 14559', '58-60'],
-    ['ALHAGSVÄGEN 58 – 60, 145 59 NORSBORG', '58-60'],
+    ['ALHAGSVÄGEN 12 -14 NORSBORG 14559', '12-14'],
+    ['ALHAGSVÄGEN 12 – 14, 145 59 NORSBORG', '12-14'],
     ['BROÄNGSVÄGEN 34 A TUMBA 14732', '34A'],
     ['BROÄNGSVÄGEN34A, TUMBA, 147 32', '34A'],
     ['BROÄNGSVÄGEN 34A 14732', '34A'],

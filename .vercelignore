@@ -1,0 +1,7 @@
+# Publiceras inte: testerna, dokumentationen och CI hör inte till appen.
+# server/ och src/ behövs av api-funktionerna och sidan.
+tests
+docs
+.github
+test-results
+.claude
