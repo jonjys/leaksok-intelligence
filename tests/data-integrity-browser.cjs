@@ -178,6 +178,21 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       assert.deepEqual(errors, []);
       await context.close();
     }
-    console.log('Data integrity PASS: reset to automatic survives backup, unlock and a new profile; stale export copies are not restored; own Excel is rejected; Windows-1252 CSV imports; unreadable folder files are read once.');
+    // 8. Full lagring på enheten: beskedet är på svenska, inte webbläsarens engelska.
+    {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage(), errors = [];
+      page.on('pageerror', e => errors.push(e.message)); await kit.routeExternal(page);
+      await page.goto('http://127.0.0.1:4196/'); await kit.unlock(page, 'Full', '1234');
+      await page.evaluate(() => { LeakStorage.saveAll = () => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')); });
+      await kit.importFiles(page, csv.slice(0, 2));
+      await page.waitForFunction(() => !state.importing && /lagringsutrymmet/.test(document.getElementById('importStatus').textContent));
+      const text = await page.locator('#importStatus').innerText();
+      assert.match(text, /Kunde inte spara lokalt: lagringsutrymmet på enheten är fullt/);
+      assert.doesNotMatch(text, /quota/i);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    console.log('Data integrity PASS: reset to automatic survives backup, unlock and a new profile; stale export copies are not restored; own Excel is rejected; Windows-1252 CSV imports; unreadable folder files are read once; a full device is reported in Swedish.');
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
