@@ -3,10 +3,11 @@
 const { createHash } = require('node:crypto');
 const History = require('../src/history');
 const Engine = require('../src/engine');
+const Insights = require('../src/insights');
 const { MAX_CASES, MAX_RELATIONS } = require('../src/review-plan');
 const VERSION = 'leaksok-evidence-2.0';
 const PLAN_VERSION = 'leaksok-plan-3.1';
-const PLAN_PROMPT_VERSION = 'daily-plan-3.2';
+const PLAN_PROMPT_VERSION = 'daily-plan-3.5';
 const DAY = 86400000;
 const MAX_REFERENCES = 60;
 const decisions = ['none','manual_dispatch','interesting','customer_contact','leak','repaired','seasonal','known_noise','new_install','reset_baseline','ignored','district_heating','large_building','pump','false_alarm'];
@@ -24,7 +25,7 @@ const value = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <=
 const only = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every(k => keys.includes(k));
 const fail = () => { throw Error('Ogiltigt kontrollunderlag. Endast strukturerade mätuppgifter utan identiteter accepteras.'); };
 function validateCase(c, i, exportDate, limit, previousPlan = null) {
-  if (!only(c, ['caseId','readings','totalReadingDays','codes','minimumFlow','vendor','decision','incidents','areaGroup','importQuality','interference',...(previousPlan?['previous']:[])]) || c.caseId !== `m${i+1}`) fail();
+  if (!only(c, ['caseId','readings','totalReadingDays','codes','minimumFlow','vendor','decision','incidents','areaGroup','pooled','context','importQuality','interference',...(previousPlan?['previous']:[])]) || c.caseId !== `m${i+1}`) fail();
   if (!Array.isArray(c.readings) || c.readings.length < 1 || c.readings.length > 1460 || !count(c.totalReadingDays) || c.totalReadingDays < c.readings.length) fail();
   let prev = '';
   const readings = c.readings.map(p => {
@@ -66,6 +67,23 @@ function validateCase(c, i, exportDate, limit, previousPlan = null) {
       areaGroup.trend={...t};
     }
   }
+  // Samlad områdesanalys i appen: typ, roll och skala. Inga adresser eller avstånd.
+  let pooled=null;
+  if (c.pooled !== undefined && c.pooled !== null) {
+    const p=c.pooled, level=v=>v===null||(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1000000);
+    if (!only(p,['key','type','role','members','strength','levelDelta','baseLevel']) || !/^p[1-9][0-9]?$/.test(p.key) || +p.key.slice(1) > limit
+      || !['main_line','shared_source','single_source','area_change'].includes(p.type) || !['peak','member'].includes(p.role)
+      || !count(p.members) || p.members < 1 || p.members > 500 || !level(p.strength) || !level(p.levelDelta) || !(p.baseLevel===null||value(p.baseLevel))) fail();
+    pooled={key:p.key,type:p.type,role:p.role,members:p.members,strength:p.strength,levelDelta:p.levelDelta,baseLevel:p.baseLevel};
+  }
+  // Det appen ser över hela arbetsytan eller mellan exporterna och som servern
+  // inte kan räkna fram ur ett enskilt falls avläsningar. Endast ja/nej.
+  const CONTEXT=['newLeakCode','newKamstrup','newAcoustic','meterSwap','streetBurst'];
+  let context=null;
+  if (c.context !== undefined && c.context !== null) {
+    if (!only(c.context,CONTEXT) || !Object.values(c.context).every(v => typeof v === 'boolean')) fail();
+    context=Object.fromEntries(CONTEXT.filter(k => c.context[k] === true).map(k => [k,true]));
+  }
   if (!only(c.importQuality,['exportRows','reexports','missingValues','undated','conflicts'])) fail();
   for (const k of ['exportRows','reexports','missingValues','undated','conflicts']) if (!count(c.importQuality[k])) fail();
   if(!only(c.interference,['districtHeating','largeSubstation'])||typeof c.interference.districtHeating!=='boolean'||typeof c.interference.largeSubstation!=='boolean')fail();
@@ -79,7 +97,7 @@ function validateCase(c, i, exportDate, limit, previousPlan = null) {
       || (p.decisionDate !== null && (!validDate(p.decisionDate) || p.decisionDate < previousPlan.day))) fail();
     previous={rank:p.rank,decisionSince:p.decisionSince,decisionDate:p.decisionDate};
   }
-  return {caseId:c.caseId,readings,totalReadingDays:c.totalReadingDays,codes,minimumFlow,vendor:{...c.vendor},decision:{...d},incidents,areaGroup,importQuality:{...c.importQuality},interference:{...c.interference},
+  return {caseId:c.caseId,readings,totalReadingDays:c.totalReadingDays,codes,minimumFlow,vendor:{...c.vendor},decision:{...d},incidents,areaGroup,...(pooled?{pooled}:{}),...(context?{context}:{}),importQuality:{...c.importQuality},interference:{...c.interference},
     ...(previousPlan?{previous}:{})};
 }
 const digest=({previous,...history})=>createHash('sha256').update(JSON.stringify(history)).digest('hex');
@@ -113,6 +131,25 @@ function buildCase(c, exportDate, compact = false, previousPlan = null) {
   add('Importkvalitet',`${c.importQuality.exportRows} exportrader; ${c.importQuality.reexports} återexporteringar, ${c.importQuality.missingValues} saknade värden, ${c.importQuality.undated} utan giltigt datum och ${c.importQuality.conflicts} värdekonflikter.`,'importörens kvalitetsräknare; råa exportrader skickas inte');
   if(c.interference.districtHeating||c.interference.largeSubstation)add('Störmiljö',`${c.interference.districtHeating?'Fjärrvärmestörning markerad i lokal analys. ':''}${c.interference.largeSubstation?'Större undercentral/störmiljö markerad.':''}`,'störflagga från den lokala analysen; adressen skickas inte');
   if(c.areaGroup) add('Gemensam områdessignal',`${c.areaGroup.key}: ${c.areaGroup.addresses} separata adresser och ${c.areaGroup.meters} mätare, gruppering via ${c.areaGroup.basis}. Adresspunkter är inte ledningstopologi. Kontrollera spolning/driftändringar innan fältutryckning.`,'rapporterat av appens områdesanalys, inte omräknad geometri på servern');
+  if(c.pooled){const p=c.pooled,kind={main_line:'Huvudledning? Höjningen är störst vid en punkt och avtar utåt',shared_source:'Gemensam källa? Flera närliggande hus stiger samtidigt utan tydlig topp',single_source:'Enskild källa, servis (SV)? Bara denna mätare stiger, grannarna är tysta',area_change:'Jämn höjning i hela gruppen, liknar driftändring (tryck, pump, spolning)'}[p.type];
+    const pct=p.baseLevel>0&&p.levelDelta!=null?p.levelDelta/p.baseLevel:null;
+    const scale=p.levelDelta==null?'':pct!=null&&pct>=0.4&&Math.abs(p.levelDelta)<6?` +${Math.round(pct*100)} % låter mycket men är bara ${Engine.fmtSigned(p.levelDelta)} i nivå från en låg nivå (${p.baseLevel}).`:pct!=null&&pct<0.4&&Math.abs(p.levelDelta)>=6?` Bara ${Engine.fmtPct(pct)} men ${Engine.fmtSigned(p.levelDelta)} i nivå från en hög nivå (${p.baseLevel}).`:` ${Engine.fmtSigned(p.levelDelta)} i nivå${pct!=null?` (${Engine.fmtPct(pct)})`:''} efter att gemensam drift samma dag dragits bort.`;
+    add('Gemensam ökning',`${p.key}: ${kind}. ${p.members} mätare i gruppen; denna mätare är ${p.role==='peak'?'störst i gruppen':'en av de övriga'}. Styrka ${p.strength} (sammanvägd avvikelse, inte sannolikhet).${scale}`,'rapporterat av appens samlade områdesanalys; adresser och avstånd skickas inte');}
+  // Smart koll: samma regler som i appen, omräknade här ur fallets avläsningar.
+  const SMART_TITLE={creeping:'Smart koll: smygande ökning',recurring:'Smart koll: kommer och går',releak:'Smart koll: igen efter lagning',growing:'Smart koll: växer',quieted:'Smart koll: föll tillbaka',
+    scale_small:'Smart koll: stor procent, liten nivå',scale_big:'Smart koll: liten procent, stor nivå',pump_like:'Smart koll: troligen inte läcka (pumpmönster)',season:'Smart koll: troligen inte läcka (säsong)',
+    interference:'Smart koll: troligen inte läcka (störmiljö)',dry:'Smart koll: troligen inte läcka (DRY)',kamstrup_agree:'Smart koll: Kamstrup håller med',kamstrup_only:'Smart koll: bara Kamstrup',
+    acoustic_only:'Smart koll: bara ljudhändelse',we_first:'Smart koll: före Kamstrup',closed_again:'Smart koll: hänt förut enligt Kamstrup'};
+  const smart=Insights.forMeter(r,{latestExport:day(exportDate)}).filter(i=>SMART_TITLE[i.code]);
+  const order=['leak','change','not_leak','kamstrup','scale'];
+  smart.sort((a,b)=>order.indexOf(a.group)-order.indexOf(b.group));
+  for(const i of smart.slice(0,compact?4:8))add(SMART_TITLE[i.code],i.text,'beräknat från fallets avläsningar med appens Smart koll-regler');
+  const CONTEXT_TEXT={newLeakCode:['Smart koll: ny LEAK-kod','Ny LEAK-kod i senaste exporten: flöde utan uppehåll efter mätaren (kundsidan).'],
+    newKamstrup:['Smart koll: ny hos Kamstrup','Kamstrup listar mätaren som ny av intresse i senaste exporten.'],
+    newAcoustic:['Smart koll: ny ljudhändelse','Ny ljudhändelse Läckage från Kamstrup i senaste exporten.'],
+    meterSwap:['Smart koll: troligen inte läcka (mätarbyte)','På samma adress slutade en annan mätare skicka ungefär när denna började. Troligen mätarbyte; nivån kan inte jämföras med den gamla mätaren.'],
+    streetBurst:['Smart koll: troligen inte läcka (hela gatan)','Tillfällig topp samma dag på flera adresser på gatan som gick tillbaka direkt – troligen arbete, spolning eller trafik.']};
+  for(const k of Object.keys(c.context||{}))add(CONTEXT_TEXT[k][0],CONTEXT_TEXT[k][1],'rapporterat av appen från hela arbetsytan eller föregående export');
   if(c.areaGroup?.trend){const t=c.areaGroup.trend;add('Samstämmig nivåökning',`Median av mätarnas förändringar mot egna referenser: ${Engine.fmtSigned(t.medianDelta)} i nivå, ${t.medianPct==null?'ingen procent från noll':Engine.fmtPct(t.medianPct)}. ${t.simultaneousDays} gemensamma förhöjda avläsningsdagar; medianandel förhöjda observationer ${Math.round(t.support*100)} %. ${t.risingAddresses} av ${t.nearbyAddresses} närliggande adresser ingår. ${t.broad?'Bred ökning i urvalet: kontrollera drift och säsong först.':'Lokal gemensam påverkan behöver kontrolleras.'} Procent avser avläsningsvärden, inte ljudenergi eller läcksannolikhet.`,'rapporterat av appens områdesanalys; områden, adresser och koordinater skickas inte');}
   if(r.season)add('Säsongsunderlag',`${{verified:'Återkommande årstidsmönster',possible:'Möjligt årstidsmönster',none:'Inget belagt årstidsmönster'}[r.season.status]}. ${r.season.months} observerade månader; vintermedian ${r.season.cold??'saknas'}, sommarmedian ${r.season.warm??'saknas'}, förväntad nivå ${r.season.expected??'saknas'}. Detta bevisar inte värmepanna eller pump.`);
   if(r.season?.sameTimeLastYear&&r.latest){const y=r.season.sameTimeLastYear;add('Samma period föregående år',`${key(y.from)}–${key(y.to)}: median ${y.level}, ${y.n} avläsningsdagar. Senaste värde ${r.latest.value}; ${y.level>0?Engine.fmtPct(r.latest.value/y.level-1):'ingen procent från noll'}. Historiska observationer är inte fullständig kontinuitet.`);}
@@ -158,7 +195,7 @@ function buildCase(c, exportDate, compact = false, previousPlan = null) {
 function build(body) {
   const compact=body?.version===3, limit=compact?MAX_CASES:8;
   const daily=compact&&body.mode==='daily';
-  const fields=['version','mode','exportDate','cases','relations',...(compact?['examined','candidates']:[]),...(daily?['previousPlan']:[])];
+  const fields=['version','mode','exportDate','cases','relations',...(compact?['examined','candidates']:[]),...(daily?['previousPlan','today']:[])];
   if(!only(body,fields)||![2,3].includes(body.version)||!(compact?['daily','selection']:['meter','triage']).includes(body.mode)
       ||!validDate(body.exportDate)||!Array.isArray(body.cases)||body.cases.length<1||body.cases.length>limit||(body.mode==='meter'&&body.cases.length!==1))fail();
   if(compact&&(!count(body.examined)||!count(body.candidates)||body.cases.length>body.candidates||body.candidates>body.examined))fail();
@@ -167,6 +204,13 @@ function build(body) {
     const p=body.previousPlan;
     if(!only(p,['day','selected'])||!validDate(p.day)||!Number.isInteger(p.selected)||p.selected<0||p.selected>MAX_CASES)fail();
     previousPlan={day:p.day,selected:p.selected};
+  }
+  // Sedan igår för hela arbetsytan: bara antal.
+  const TODAY=['newSignals','growing','quieted','stopped','newLeakCodes','newKamstrup','newAcoustic','slow','notLeak'];
+  let today=null;
+  if(daily&&body.today!==undefined&&body.today!==null){
+    if(!only(body.today,TODAY)||!TODAY.every(k=>count(body.today[k])&&body.today[k]<=body.examined))fail();
+    today=Object.fromEntries(TODAY.map(k=>[k,body.today[k]]));
   }
   const checked=body.cases.map((c,i)=>validateCase(c,i,body.exportDate,limit,previousPlan));
   const ranks=checked.filter(c=>c.previous).map(c=>c.previous.rank);
@@ -182,6 +226,7 @@ function build(body) {
   }
   return {version:body.version,algorithmVersion:compact?PLAN_VERSION:VERSION,mode:body.mode,exportDate:body.exportDate,cases,relations,
     ...(compact?{examined:body.examined,candidates:body.candidates}:{}),
+    ...(today?{today}:{}),
     ...(daily?{previousPlan:previousPlan?{...previousPlan,carried:ranks.length,newCases:cases.length-ranks.length,
       decidedSince:checked.filter(c=>c.previous&&c.previous.decisionSince!=='none').length}:null}:{}),
     scope:compact?'Regelmotorn har gått igenom arbetsytan eller markeringen lokalt. Claude bedömer endast kortlistan. Ingen nätövergripande slutsats eller läcklokalisering.'
@@ -247,6 +292,6 @@ const prompt=`Du är VA-driftens analysassistent. Underlaget är serverberäknat
 Bakgrund: Kamstrup FILE100004503_A_EN_08.2024 beskriver kurvbeteende framför absolut brusnivå, ny bestående ökning, gradvis ökning, återkommande förändringar, grannsamband, pump-/värmestörning samt kontroll av spolning, värme, rörarbete och ny pump före utryckning. Det är kvalitativa råd, inte numeriska gränser eller bevisad träffsäkerhet för LeakSök. Brusvärdet har ingen angiven fysisk enhet. Flöde ska ha datum, kan vara legitim förbrukning och fastställer inte läckans läge. Adressnärhet bevisar inte samma ledning.
 Samstämmiga ökningar hos separata närliggande adresspunkter får motivera hypotes om gemensam läcka, även på huvudledning, men ställ den mot spolning, tryck/drift och värme. Kräv ledningsuppgifter och kontroll i fält innan en sådan koppling fastställs. Anta aldrig närhet bara för att flera mätare valts.
 Svara kort på svenska. order ska innehålla varje caseId exakt en gång som föreslagen kontrollordning, inte riskprocent. Ge summary och gemensamma sharedChecks utan påhittade samband. cases ska vara en lista med exakt ett fall per valt caseId. Använd bara belägg-ID:n exakt som de står i underlaget, till exempel m1:e1. Högst sex välvalda belägg i evidenceIds. Varje fall ska ha giltiga evidenceIds; varje hypotes ska ange support och against som ID-listor (tom lista om belägg saknas) samt en konkret check som kan skilja orsakerna åt. Referera giltiga belägg från de valda fallen. Gemensamma hypoteser får hänvisa till båda mätarnas faktiska belägg; ID-prefixet anger vilken mätare källan gäller. Närhet måste ha separat stöd i relationsunderlaget. Högst två hypoteser och en till tre korta nästa kontroller per fall. nextChecks får aldrig vara tom: ange uppföljning även för säsong eller låg prioritet. Högst sex punkter i sharedChecks och limitations. Varje textfält högst 1 500 tecken. Förklara vad som skulle ändra bedömningen. Ingen fri chatt, inga verktyg eller externa datakällor. Nätets topologi, modellvariant, mätarstorlek, tryck och rörmaterial saknas.`;
-const planPrompt=prompt+`\nFör kortlistan: prioritera det billigaste sättet att skilja de rimliga förklaringarna åt. Ange vad som ska observeras och vilket resultat som ändrar nästa steg. Vid gles historik: namnge vilken period eller jämförelse som faktiskt saknas. När en tidigare kontroll är gjord, föreslå bara en ny kontroll om du kan ange vad som ändrats och visa belägget. Ange de mest motiverade nästa kontrollerna först, med kundsidans LEAK/BURST som en separat typ av kontroll. Var kort: högst 45 ord i varje falls sammanfattning, en hypotes, en konkret nästa kontroll och en kort osäkerhet. Ge verklig text i sharedChecks och limitations, inte fall-ID:n. Ge exakt ett fall för varje inskickad mätare. Påstå aldrig att du sett övriga mätare som bara passerat den lokala gallringen. Skillnader i rapporterat antal är inte läckor. En fältkontroll är ett förslag, och en ensam hög avläsning är inte en bekräftad läcka.
+const planPrompt=prompt+`\nFör kortlistan: prioritera det billigaste sättet att skilja de rimliga förklaringarna åt. Ange vad som ska observeras och vilket resultat som ändrar nästa steg. Vid gles historik: namnge vilken period eller jämförelse som faktiskt saknas. När en tidigare kontroll är gjord, föreslå bara en ny kontroll om du kan ange vad som ändrats och visa belägget. Ange de mest motiverade nästa kontrollerna först. Kortlistan gäller ledningsnätet: LEAK-kod betyder flöde efter mätaren (kundsidan), inte servis eller huvudledning, och mätare med LEAK-kod eller ständigt flöde (flerbostadshus, verksamheter) är redan bortsorterade lokalt. Föreslå därför inte kundkontakt som första kontroll. Belägg som börjar med "Smart koll" kommer från samma regler som appen: smygande ökning över månader, kommer och går, igen efter lagning, växer eller föll tillbaka sedan förra avläsningen, troligen inte läcka (mätarbyte, hela gatan samma dag, pumpmönster, säsong, störmiljö, DRY) och hur Kamstrup och LeakSök stämmer överens. Ett fall med "troligen inte läcka" ska få en kontroll som skiljer orsaken från en läcka innan utryckning. Smygande och återkommande ökningar ska inte avfärdas för att förändringen per dag är liten. Fältet today (Sedan igår) räknar hela arbetsytan: nya signaler, växer, föll tillbaka, slutade skicka, nya LEAK-koder, nya hos Kamstrup, smygande/återkommande och troligen inte läcka. Börja summary med en kort mening om det, med antalen som de står. Belägget "Gemensam ökning" kommer från appens samlade analys av alla mätare: fall med samma p-nyckel hör till samma grupp. För huvudledning? eller gemensam källa: föreslå en kontroll vid gruppens största mätare först och lyssna utåt, inte ett besök per mätare. För enskild källa: servis (SV) eller installation vid just den adressen är rimligast. Jämför alltid procent med nivå: en stor procent från låg nivå är svag, en liten procent från hög nivå kan vara viktig. Var kort: högst 45 ord i varje falls sammanfattning, en hypotes, en konkret nästa kontroll och en kort osäkerhet. Ge verklig text i sharedChecks och limitations, inte fall-ID:n. Ge exakt ett fall för varje inskickad mätare. Påstå aldrig att du sett övriga mätare som bara passerat den lokala gallringen. Skillnader i rapporterat antal är inte läckor. En fältkontroll är ett förslag, och en ensam hög avläsning är inte en bekräftad läcka.
 Minne mellan dagar: previousPlan och belägget "Föregående plan" visar vilka fall som fanns i förra planen, deras plats då och vilka beslut som registrerats sedan dess. Fall-ID:n är nya varje dag; jämför aldrig ID mellan dagar. Börja summary med vad som är nytt sedan föregående plan: antal nya fall, fall som står kvar och beslut som tillkommit. Ett utfall som registrerats sedan förra planen (läcka, lagad, falsklarm, säsong, känd störkälla) betyder att kontrollen är gjord: föreslå den inte igen. Ange i stället vad som återstår, eller vad i kurvan som skulle motivera en ny kontroll trots utfallet. En planerad åtgärd utan utfall (utryckning beslutad, kundkontakt, bevakas) ska inte föreslås en gång till; säg vad som saknas för att avsluta den. För fall som står kvar utan nytt beslut: säg att förslaget kvarstår och anta inte att kontrollen har gjorts. Hänvisa till belägget "Föregående plan" när bedömningen bygger på det. Saknas previousPlan eller är den null finns ingen tidigare plan: skriv då inget om gårdagen och hitta inte på historik.`;
 module.exports={build,clean,schema,schemaFor,prompt,planPrompt,VERSION,PLAN_VERSION,PLAN_PROMPT_VERSION,MAX_CASES};

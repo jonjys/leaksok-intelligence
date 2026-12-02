@@ -10,6 +10,7 @@
     suspect_auto: { label: "Misstänk", color: "#b86e00" },
     watch: { label: "Bevaka", color: "#2f6fd6" },
     customer_side: { label: "Efter mätare", color: "#0b7d8f" },
+    always_flow: { label: "Ständigt flöde", color: "#7c8794" },
     stable_high: { label: "Stabilt hög", color: "#6d3fb8" },
     sparse_history: { label: "Glest underlag", color: "#8a5a00" },
     repaired: { label: "Lagad", color: "#2e7d4f" },

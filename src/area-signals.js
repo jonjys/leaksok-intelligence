@@ -22,7 +22,7 @@
 
   function eligible(m, label) {
     if (label?.hidden || ["ignored", "repaired", "new_install"].includes(label?.type)) return null;
-    if (["ignored", "repaired", "seasonal", "noise", "customer_side", "stale_contact"].includes(m.category)) return null;
+    if (["ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return null;
     if (!m.latest || m.latest.ageDays > RULES.maxAgeDays || m.codes.dry || m.codes.leak || m.codes.burst || m.codes.afterMeterText || m.codes.minimumFlowContinuous) return null;
     return m.excel.E != null;
   }

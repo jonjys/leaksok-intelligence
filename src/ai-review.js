@@ -7,13 +7,21 @@
   function packet(meters, context = {}, plan = null) {
     const exportDate = dayString(context.latestExport || new Date(Math.max(...meters.map(m => +m.excel.exportDate))));
     const knownDate = value => { const d = dayString(value); return d && d <= exportDate ? d : null; };
-    const groups=new Map();
+    const groups=new Map(),pooledKeys=new Map();
+    // Smart koll som servern inte kan räkna fram ur ett falls avläsningar:
+    // jämförelse med föregående export och med andra mätare. Bara ja/nej.
+    const smartContext=m=>{const codes=new Set((m.insights||[]).map(i=>i.code));
+      const c={newLeakCode:codes.has('new_leak_code'),newKamstrup:codes.has('new_kamstrup'),newAcoustic:codes.has('new_acoustic'),meterSwap:codes.has('meter_swap'),streetBurst:codes.has('street_burst')};
+      return Object.values(c).some(Boolean)?{context:c}:{};};
     const record=(r, fallback='manual')=>({confirmedDate:knownDate(r.confirmedDate),repairedDate:knownDate(r.repairedDate),
       uncertain:!!r.confirmedDateUncertain,lineType:['AV','SV'].includes(r.lineType)?r.lineType:'unknown',origin:r.source==='inbyggt facit'?'builtin':fallback});
     const cases=meters.map((m,i)=>{
       const series=context.histories?.get(m.id)?.series || m.series;
       const l=m.label || {},r=record(l),g=m.areaSignal;
       if(g&&!groups.has(g.id))groups.set(g.id,`g${groups.size+1}`);
+      // Gemensam ökning från appens samlade analys: typ, roll och skala, inga adresser.
+      const ps=m.pooledSignal,num=v=>Number.isFinite(v)?Math.round(v*10)/10:null;
+      if(ps&&!pooledKeys.has(ps.id))pooledKeys.set(ps.id,`p${pooledKeys.size+1}`);
       const incidents=[...(Array.isArray(l.leakCases)?l.leakCases:[]),...(['leak','repaired'].includes(l.type)?[l]:[])].map(r=>record(r)).filter(r=>r.confirmedDate&&(!r.repairedDate||r.repairedDate>=r.confirmedDate)).slice(-5);
       const quality=m.history;
       return {caseId:`m${i+1}`,readings:series.slice(-1460).map(p=>({date:date(p.date),value:p.value})),totalReadingDays:series.length,
@@ -25,6 +33,9 @@
           ...(g.stats?{trend:{medianDelta:g.stats.medianDelta,medianPct:g.stats.medianPct,
             simultaneousDays:g.stats.simultaneousDays,support:g.stats.support,
             risingAddresses:g.neighborhood.rising,nearbyAddresses:g.neighborhood.total,broad:!!g.broad}}:{})}:null,
+        ...(ps&&['main_line','shared_source','single_source','area_change'].includes(ps.type)?{pooled:{key:pooledKeys.get(ps.id),type:ps.type,role:ps.role==='peak'?'peak':'member',
+          members:Math.max(1,ps.members|0),strength:num(ps.strength),levelDelta:num(ps.delta),baseLevel:num(ps.base)}}:{}),
+        ...smartContext(m),
         importQuality:Object.fromEntries(['exportRows','reexports','missingValues','undated','conflicts'].map(k=>[k,quality[k]||0])),
         interference:{districtHeating:!!m.interference?.districtHeating,largeSubstation:!!m.interference?.largeSubstation}};
     });
@@ -50,6 +61,10 @@
     }
     const packet={version:3,mode:plan.mode,examined:plan.examined,candidates:plan.candidates,exportDate,cases,relations:selected};
     if(plan.mode==='daily'){
+      const d=context.insights;
+      if(d?.counts){const c=d.counts,examined=plan.examined,cap=v=>Math.max(0,Math.min(examined,v|0));
+        packet.today={newSignals:cap(c.newSignals),growing:cap(c.growing),quieted:cap(c.quieted),stopped:cap(c.stopped),newLeakCodes:cap(c.newLeakCodes),
+          newKamstrup:cap(c.newKamstrup),newAcoustic:cap(c.newAcoustic),slow:cap(d.groups?.slow?.length),notLeak:cap(d.groups?.notLeak?.length)};}
       const memory=ReviewPlan.memory(context.previousReport,meters,context.labels);
       packet.previousPlan=memory?.previousPlan||null;
       if(memory)cases.forEach((c,i)=>{c.previous=memory.cases[i];});
@@ -66,7 +81,7 @@
     const s = root.LeakApp?.state;
     return s?.profileId && !$('profileDialog').open ? s : null;
   };
-  const contextOf = s => ({ histories: s.prepared?.histories, latestExport: s.latestExport, reviewKey: s.reviewKey, labels: s.labels });
+  const contextOf = s => ({ histories: s.prepared?.histories, latestExport: s.latestExport, reviewKey: s.reviewKey, labels: s.labels, insights: s.insights });
   const exportKey = s => s?.reviewKey || `${s?.latestExport?.toISOString() || ''}|${ReviewPlan.ALGORITHM}`;
   // Vilken export en plan gäller: exportens tid, antal exporter och deras
   // revisioner. Beslut och kartpositioner ingår inte, så de flyttar inte
