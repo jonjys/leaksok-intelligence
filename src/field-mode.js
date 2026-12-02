@@ -63,6 +63,9 @@
   }
 
   function setTab(next) {
+    // Direkt efter ett byte till telefonbredd kan fliken väljas innan
+    // fältläget hunnit byggas; på datorn finns inga flikar att byta.
+    if (!built) { if (!phone.matches) return; build(); }
     const a = app();
     if (next === "more") { $("fieldMore").hidden = false; return; }
     $("fieldMore").hidden = true;

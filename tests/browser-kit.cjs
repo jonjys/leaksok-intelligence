@@ -87,5 +87,27 @@ async function chooseSort(page, key) {
   await page.locator(`#sortOptions [data-sort-option="${key}"]`).click();
 }
 
-module.exports = { root, startServer, routeExternal, unlock, importFiles, selectionAction, chooseSort };
+// Vakt för tester som kan hänga i CI. Står testet still längre än `ms` pausas
+// sidans JavaScript via DevTools, platsen där koden står skrivs ut och processen
+// avslutas med fel, i stället för att jobbet väntar ut sin tidsgräns tyst.
+async function watchdog(page, name, ms = 180000) {
+  let last = 'start';
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Debugger.enable');
+  const wait = (t) => new Promise((resolve) => setTimeout(() => resolve(null), t));
+  const timer = setTimeout(async () => {
+    console.error(`${name}: inget svar på ${Math.round(ms / 1000)} s. Senaste steg: ${last}`);
+    try {
+      const paused = new Promise((resolve) => cdp.once('Debugger.paused', resolve));
+      await Promise.race([cdp.send('Debugger.pause'), wait(5000)]);
+      const event = await Promise.race([paused, wait(5000)]);
+      if (!event) console.error('  Sidans JavaScript gick inte att pausa: renderaren svarar inte.');
+      else for (const f of event.callFrames.slice(0, 12)) console.error(`  vid ${f.functionName || '(anonym)'} ${f.url}:${f.location.lineNumber + 1}:${(f.location.columnNumber || 0) + 1}`);
+    } catch (error) { console.error(`  Kunde inte läsa var koden står: ${error.message}`); }
+    process.exit(1);
+  }, ms);
+  return { step(label) { last = label; }, stop() { clearTimeout(timer); } };
+}
+
+module.exports = { root, startServer, routeExternal, unlock, importFiles, selectionAction, chooseSort, watchdog };
 

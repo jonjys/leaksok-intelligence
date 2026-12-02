@@ -15,6 +15,8 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await kit.routeExternal(page);
+  // Testet har hängt i CI utan att gå att återskapa lokalt; vakten visar var.
+  const guard = await kit.watchdog(page, "layout-browser");
   const measure = () => page.evaluate(() => {
     const layout = document.querySelector(".layout").getBoundingClientRect();
     const table = document.querySelector(".table-wrap").getBoundingClientRect();
@@ -32,16 +34,19 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     };
   });
   try {
+    guard.step("sidan laddas");
     await page.goto("http://127.0.0.1:4178/", { waitUntil: "load" });
     await page.evaluate(() => {
       const fly = L.Map.prototype.flyTo;
       L.Map.prototype.flyTo = function (...args) { window.testMap = this; return fly.apply(this, args); };
     });
+    guard.step("import av 3000 mätare");
     await kit.unlock(page, "Layout", "1234");
     await kit.importFiles(page, buildDailyExports({ meters: 3000, days: 30 }).map((f) => ({ name: f.name, text: toCsv(f.rows) })));
     await page.waitForFunction(() => state.meters.length === 3000);
     await page.locator('button[data-view="map"]').click();
 
+    guard.step("laptop: markera och fokusera");
     // Laptop: compact layout, select a meter, mark two, scroll down.
     await page.locator("#rows tr.row").nth(0).locator("[data-mark]").check();
     await page.locator("#rows tr.row").nth(1).locator("[data-mark]").check();
@@ -89,6 +94,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     assert.equal(laptop.scrollY, 0, "Scrolling the list leaves the map and page in place");
     assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), "Laptop workspace fits the viewport after marking meters");
 
+    guard.step("sidofält och sortering");
     // Navigation keeps labels visible and never shifts or covers the work area.
     const listBeforeHover = await page.locator(".table-wrap").boundingBox();
     await page.locator("#rail").hover();
@@ -120,6 +126,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     await kit.chooseSort(page, 'suspicion');
     await page.evaluate(() => document.querySelector(".table-wrap").scrollTop = 500);
 
+    guard.step("breda skärmar");
     // Wide office screens: no max-width, table fills the width, panel bounded.
     const sizes = {};
     for (const [w, h] of [[1920, 1080], [2560, 1440], [3440, 1440]]) {
@@ -151,6 +158,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     assert.ok(tall.visible > mid.visible, "Taller window shows more meter rows");
     await page.screenshot({ path: "test-results/layout-1920.png" });
 
+    guard.step("kartöversikt");
     // Overview: list scroll must not shift map.
     await page.locator("button[data-view=map]").click();
     const overview = await page.locator("#map").boundingBox();
@@ -195,6 +203,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     }
     await page.evaluate(() => { document.getElementById("focus").scrollTop = 0; window.scrollTo(0, 0); });
 
+    guard.step("smalt fönster och telefon");
     // Narrow browser window on a big screen, and phone.
     for (const [w, h] of [[1100, 1440], [390, 844]]) {
       await page.setViewportSize({ width: w, height: h });
@@ -217,8 +226,10 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     await page.screenshot({ path: "test-results/failure-layout.png", fullPage: true }).catch(() => {});
     throw error;
   } finally {
+    guard.step("stänger webbläsaren");
     await browser.close();
     server.close();
+    guard.stop();
   }
 })().catch((e) => { console.error(e); process.exitCode = 1; });
 

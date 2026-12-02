@@ -78,6 +78,18 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
     await page.waitForFunction(()=>!document.body.classList.contains('field-mode'));
     assert.equal(await page.locator('#fieldNav').isVisible(),false);
     assert.equal(await page.locator('.toolbar').isVisible(),true);
+    // En flik som väljs innan fältläget byggts (direkt efter ett byte av bredd)
+    // ger inget fel: på datorn händer inget, på telefon byggs fältläget först.
+    const desk=await browser.newPage({viewport:{width:1280,height:900}}),deskErrors=[];
+    desk.on('pageerror',e=>deskErrors.push(e.message));await kit.routeExternal(desk);
+    await desk.goto('http://127.0.0.1:4192/');await kit.unlock(desk,'Dator');
+    assert.equal(await desk.evaluate(()=>{try{LeakField.setTab('list');return 'ok';}catch(e){return e.message;}}),'ok');
+    assert.equal(await desk.evaluate(()=>document.body.classList.contains('field-mode')),false);
+    await desk.setViewportSize({width:390,height:844});
+    assert.equal(await desk.evaluate(()=>{try{LeakField.setTab('list');return LeakField.tab;}catch(e){return e.message;}}),'list');
+    assert.ok(await desk.locator('#fieldNav').count()===1);
+    assert.deepEqual(deskErrors,[]);
+    await desk.close();
     fs.mkdirSync('test-results',{recursive:true});
     assert.deepEqual(errors,[]);
     console.log('Field mode PASS: Idag first, first card above the fold, blocks match engine, percent, + Lista, Mer, worklist map, Nytt list, desktop unchanged.');
