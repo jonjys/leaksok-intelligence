@@ -78,9 +78,9 @@ test('rank and explanation survive downloadable XLSX as numeric data', async () 
   const m = run(files(2));
   const bytes = await Xlsx.write(FieldExport.buildWorkbook([m]));
   const parts = unzip(bytes);
-  const analysis = cells(parts['xl/worksheets/sheet2.xml']);
+  const analysis = cells(parts['xl/worksheets/sheet3.xml']);
   const column = Object.keys(analysis).find(k => /^[A-Z]+1$/.test(k) && analysis[k] === 'Kamstrup intresserang').slice(0, -1);
   assert.equal(analysis[`${column}2`], 2);
-  assert.match(parts['xl/worksheets/sheet1.xml'], /Kamstrup läckförslag/);
-  assert.match(parts['xl/worksheets/sheet3.xml'], /inte en procentsats/);
+  assert.match(parts['xl/worksheets/sheet2.xml'], /Kamstrup läckförslag/);
+  assert.match(parts['xl/worksheets/sheet4.xml'], /inte en procentsats/);
 });

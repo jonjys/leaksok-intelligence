@@ -39,7 +39,7 @@ test('Dated current positive minimum flow suggests checking customer-side instal
   assert.ok(m.summary.includes('Minimiflöde') || m.summary.includes('minimiflöde'));
   assert.ok(m.action.includes('fastighetsägaren'));
   const workbook = FieldExport.buildWorkbook([m]);
-  assert.equal(workbook.sheets[1].rows[0].minimumFlow, 12.5);
+  assert.equal(workbook.sheets.find((s) => s.name === "Analysunderlag").rows[0].minimumFlow, 12.5);
 });
 
 test('Missing, stale or future flow dates do not suppress an acoustic warning', () => {

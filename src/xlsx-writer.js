@@ -58,7 +58,42 @@
   }
   const looksLikeFormula = (text) => /^[=+\-@\t\r]/.test(text);
 
-  function stylesXml() {
+  /* Fria stilar för lägesbladet (layout "board"): färg, storlek, fet, justering
+     per cell. Läggs efter de fasta stilarna, så tabellbladen påverkas inte. */
+  function styleRegistry() {
+    const fonts = [], fills = [], xfs = [], byKey = new Map(), fontKey = new Map(), fillKey = new Map();
+    return {
+      fonts, fills, xfs,
+      index(spec = {}) {
+        const key = JSON.stringify(spec);
+        if (byKey.has(key)) return byKey.get(key);
+        const f = JSON.stringify([spec.b, spec.i, spec.sz, spec.color]);
+        if (!fontKey.has(f)) { fontKey.set(f, 3 + fonts.length); fonts.push(`<font>${spec.b ? "<b/>" : ""}${spec.i ? "<i/>" : ""}<sz val="${spec.sz || 10}"/>${spec.color ? `<color rgb="${spec.color}"/>` : ""}<name val="Calibri"/><family val="2"/></font>`); }
+        let fillId = 0;
+        if (spec.fill) {
+          if (!fillKey.has(spec.fill)) { fillKey.set(spec.fill, spec.fill); fills.push(spec.fill); }
+          fillId = 2 + Object.keys(FILLS).length + fills.indexOf(spec.fill);
+        }
+        const border = { none: 0, row: 1, grid: 3, box: 4 }[spec.border || "none"];
+        const numFmt = { int: 1, num: 166, date: 164, pct1: 170, signed: 169 }[spec.fmt] || 0;
+        const align = [`vertical="${spec.v || "center"}"`];
+        if (spec.h) align.push(`horizontal="${spec.h}"`);
+        if (spec.wrap) align.push('wrapText="1"');
+        if (spec.indent) align.push(`indent="${spec.indent}"`);
+        const attrs = [`numFmtId="${numFmt}"`, `fontId="${fontKey.get(f)}"`, `fillId="${fillId}"`, `borderId="${border}"`, 'xfId="0"', 'applyFont="1"', 'applyAlignment="1"'];
+        if (numFmt) attrs.push('applyNumberFormat="1"');
+        if (fillId) attrs.push('applyFill="1"');
+        if (border) attrs.push('applyBorder="1"');
+        if (spec.quote) attrs.push('quotePrefix="1"');
+        const index = XF.length + xfs.length;
+        xfs.push(`<xf ${attrs.join(" ")}><alignment ${align.join(" ")}/></xf>`);
+        byKey.set(key, index);
+        return index;
+      },
+    };
+  }
+
+  function stylesXml(extra = styleRegistry()) {
     const fillNames = Object.keys(FILLS);
     fillNames.forEach((name, i) => { FILL_INDEX[name] = i + 2; });
     const fills = [
@@ -83,12 +118,12 @@
     });
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="${NS}">
-<numFmts count="6"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="+0%;-0%;0%"/><numFmt numFmtId="168" formatCode="+0.0;-0.0;0.0"/><numFmt numFmtId="169" formatCode="+0;-0;0"/></numFmts>
-<fonts count="3"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font></fonts>
-<fills count="${fills.length}">${fills.join("")}</fills>
-<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFE0C97A"/></left><right style="thin"><color rgb="FFE0C97A"/></right><top style="thin"><color rgb="FFE0C97A"/></top><bottom style="thin"><color rgb="FFE0C97A"/></bottom><diagonal/></border></borders>
+<numFmts count="7"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="+0%;-0%;0%"/><numFmt numFmtId="168" formatCode="+0.0;-0.0;0.0"/><numFmt numFmtId="169" formatCode="+0;-0;0"/><numFmt numFmtId="170" formatCode="0.0%"/></numFmts>
+<fonts count="${3 + extra.fonts.length}"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font>${extra.fonts.join("")}</fonts>
+<fills count="${fills.length + extra.fills.length}">${fills.join("")}${extra.fills.map((rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills>
+<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFE0C97A"/></left><right style="thin"><color rgb="FFE0C97A"/></right><top style="thin"><color rgb="FFE0C97A"/></top><bottom style="thin"><color rgb="FFE0C97A"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFFFFFFF"/></left><right style="thin"><color rgb="FFFFFFFF"/></right><top style="thin"><color rgb="FFFFFFFF"/></top><bottom style="thin"><color rgb="FFFFFFFF"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFC9C2B6"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs>
+<cellXfs count="${xfs.length + extra.xfs.length}">${xfs.join("")}${extra.xfs.join("")}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 <dxfs count="1"><dxf><font><color rgb="FF1E5B2F"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFD7F0DD"/><bgColor rgb="FFD7F0DD"/></patternFill></fill></dxf></dxfs>
 <tableStyles count="0" defaultTableStyle="TableStyleLight1" defaultPivotStyle="PivotStyleLight16"/>
@@ -169,6 +204,52 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : 
 </worksheet>`;
   }
 
+  /* Lägesblad: fri layout med titel, färgade block, rubrikrad med filter,
+     värmekarta och datastaplar. sheet.rows = [{ height, cells: [{ c, value,
+     type, style }] }] där radnummer = index + 1. */
+  function boardCell(ref, cell, extra) {
+    const style = extra.index(cell.style || {});
+    const value = cell.value;
+    if (value == null || value === "" || (typeof value === "number" && !Number.isFinite(value))) return `<c r="${ref}" s="${style}"/>`;
+    if (cell.type === "date") {
+      const serial = excelSerial(value);
+      return serial == null ? `<c r="${ref}" s="${style}"/>` : `<c r="${ref}" s="${style}"><v>${Math.floor(serial)}</v></c>`;
+    }
+    if (typeof value === "number") return `<c r="${ref}" s="${style}"><v>${value}</v></c>`;
+    const text = String(value);
+    const quoted = looksLikeFormula(text) ? extra.index({ ...(cell.style || {}), quote: true }) : style;
+    const preserve = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : "";
+    return `<c r="${ref}" s="${quoted}" t="inlineStr"><is><t${preserve}>${esc(text)}</t></is></c>`;
+  }
+  function boardXml(sheet, index, extra) {
+    const widths = sheet.widths || [];
+    const lastCol = colName(Math.max(0, widths.length - 1));
+    const lastRow = Math.max(1, sheet.rows.length);
+    const fr = sheet.freeze?.rows || 0, fc = sheet.freeze?.cols || 0;
+    const topLeft = `${colName(fc)}${fr + 1}`;
+    const pane = fr || fc ? `<pane${fc ? ` xSplit="${fc}"` : ""}${fr ? ` ySplit="${fr}"` : ""} topLeftCell="${topLeft}" activePane="${fc && fr ? "bottomRight" : fr ? "bottomLeft" : "topRight"}" state="frozen"/>` : "";
+    const rows = sheet.rows.map((row, r) => `<row r="${r + 1}"${row.height ? ` ht="${row.height}" customHeight="1"` : ""}>${(row.cells || [])
+      .slice().sort((a, b) => a.c - b.c).map((cell) => boardCell(`${colName(cell.c)}${r + 1}`, cell, extra)).join("")}</row>`).join("");
+    const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
+    const bars = (sheet.dataBars || []).map((bar, i) => `<conditionalFormatting sqref="${bar.ref}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="max"/><color rgb="${bar.color}"/></dataBar></cfRule></conditionalFormatting>`).join("");
+    const print = sheet.print || {};
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="${NS}" xmlns:r="${REL_NS}">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<dimension ref="A1:${lastCol}${lastRow}"/>
+<sheetViews><sheetView workbookViewId="0" showGridLines="0"${index === 0 ? ' tabSelected="1"' : ""} zoomScale="${sheet.zoom || 100}">${pane}</sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
+<sheetData>${rows}</sheetData>
+${sheet.filter ? `<autoFilter ref="${sheet.filter}"/>` : ""}
+${merges}
+${bars}
+<pageMargins left="0.3" right="0.3" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>
+<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+<headerFooter><oddFooter>&amp;L${esc(print.title || sheet.name)}&amp;RSida &amp;P av &amp;N</oddFooter></headerFooter>
+</worksheet>`;
+  }
+
   function tableXml(sheet, id) {
     const cols = sheet.columns;
     const ref = `A1:${colName(cols.length - 1)}${Math.max(2, sheet.rows.length + 1)}`;
@@ -185,6 +266,7 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : 
     const tableNames = new Set();
     for (const sheet of workbook.sheets) {
       if (!/^[^\\/?*[\]:]{1,31}$/.test(sheet.name)) throw new Error(`Ogiltigt bladnamn: ${sheet.name}`);
+      if (sheet.layout === "board") continue;
       const headers = sheet.columns.map((c) => c.header);
       if (new Set(headers.map((h) => h.toLowerCase())).size !== headers.length) throw new Error("Kolumnrubriker måste vara unika");
       if (sheet.table) {
@@ -201,8 +283,9 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : 
     const sheets = workbook.sheets;
     let tableId = 0;
     const tables = [];
+    const extra = styleRegistry();
     sheets.forEach((sheet, i) => {
-      parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet, i)]);
+      parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheet.layout === "board" ? boardXml(sheet, i, extra) : sheetXml(sheet, i)]);
       if (sheet.table) {
         tableId++;
         tables.push(tableId);
@@ -214,13 +297,15 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : 
     const printTitles = sheets.map((s, i) => {
       const quoted = `'${esc(s.name).replace(/'/g, "''")}'`;
       const columns = s.print?.repeatFirstColumn ? `${quoted}!$A:$A,` : "";
-      return `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${columns}${quoted}!$1:$1</definedName>`;
+      const titleRow = s.layout === "board" ? s.print?.titleRow || 1 : 1;
+      const filter = s.layout === "board" && s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${quoted}!${s.filter.replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}</definedName>` : "";
+      return `${filter}<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${columns}${quoted}!$${titleRow}:$${titleRow}</definedName>`;
     }).join("");
     parts.push(["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="${NS}" xmlns:r="${REL_NS}"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="16000" activeTab="0"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames>${printTitles}</definedNames><calcPr calcId="191029"/></workbook>`]);
     parts.push(["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="${PKG_REL}">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL_NS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`]);
-    parts.push(["xl/styles.xml", stylesXml()]);
+    parts.push(["xl/styles.xml", stylesXml(extra)]);
     const now = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
     parts.push(["docProps/core.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(workbook.title || "LeakSök")}</dc:title><dc:creator>LeakSök</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`]);

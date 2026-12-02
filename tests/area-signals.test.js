@@ -189,7 +189,9 @@ test('area: two timestamps on one day are only one supporting day',()=>{
 test('area: broad simultaneous changes carry a drift/season caveat, export preserves exact subset',()=>{
   const r=analyze(specs(12));assert.ok(r.areaSignals.length);
   assert.ok(r.areaSignals.every(a=>a.broad && a.notes.some(n=>n.includes('importerade urvalet'))));
-  const wb=Export.buildWorkbook([r.meters[0]]);
+  const all=Export.buildWorkbook([r.meters[0]]);
+  const wb={sheets:all.sheets.filter(s=>s.layout!=='board')};
+  assert.equal(all.sheets[0].name,'Läget');
   assert.equal(wb.sheets[0].rows.length,1);
   assert.equal(wb.sheets[1].rows.length,1);
   assert.equal(wb.sheets[0].rows[0].id,r.meters[0].id);

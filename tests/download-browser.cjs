@@ -19,11 +19,13 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
   async function download(trigger) {
     const event = page.waitForEvent("download");
     await trigger();
-    const file = await (await event).path();
+    const done = await event;
+    const file = await done.path();
     const parts = unzip(fs.readFileSync(file));
-    const c = cells(parts["xl/worksheets/sheet1.xml"]);
+    // Blad 1 är lägesbladet, blad 2 arbetslistan.
+    const c = cells(parts["xl/worksheets/sheet2.xml"]);
     const serials = Object.keys(c).filter((k) => /^B\d+$/.test(k) && k !== "B1").sort((a, b) => a.slice(1) - b.slice(1)).map((k) => c[k]);
-    return { parts, cells: c, serials };
+    return { parts, cells: c, board: cells(parts["xl/worksheets/sheet1.xml"]), serials, name: done.suggestedFilename() };
   }
   try {
     await page.goto("http://127.0.0.1:4174/", { waitUntil: "load" });
@@ -51,10 +53,13 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     assert.equal(book.cells.B1, "Serienummer");
     assert.equal(book.cells["B2@t"], "inlineStr");
     assert.match(book.parts["xl/tables/table1.xml"], /ref="A1:K4"/);
-    assert.match(book.parts["xl/worksheets/sheet1.xml"], /state="frozen"/);
-    assert.match(book.parts["xl/worksheets/sheet1.xml"], /orientation="landscape" fitToWidth="1"/);
-    assert.match(book.parts["xl/worksheets/sheet1.xml"], /"Ej utförd,Klar"/);
-    assert.ok(book.parts["xl/worksheets/sheet2.xml"].includes("Analysunderlag") || book.parts["xl/workbook.xml"].includes("Analysunderlag"));
+    assert.match(book.parts["xl/worksheets/sheet2.xml"], /state="frozen"/);
+    assert.match(book.parts["xl/worksheets/sheet2.xml"], /orientation="landscape" fitToWidth="1"/);
+    assert.match(book.parts["xl/worksheets/sheet2.xml"], /"Ej utförd,Klar"/);
+    assert.ok(book.parts["xl/workbook.xml"].includes("Analysunderlag"));
+    assert.match(book.board.A1, /LÄGET JUST NU/);
+    assert.equal(book.board.A6, "Adress");
+    assert.equal(Object.keys(book.board).filter((k) => /^A\d+$/.test(k) && +k.slice(1) >= 7 && book.board[k] && !/värmekarta/.test(book.board[k])).length, 3, "Lägesbladet har samma tre mätare");
 
     // Filtered "mark all" covers exactly the filtered hits, and says so.
     await page.locator("#search").fill("LÅGNIVÅVÄGEN");
@@ -106,6 +111,22 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     await page.locator("#worklistDialog [data-pick]").first().check();
     book = await download(async () => { await page.locator('#worklistDialog [data-act="export"]').click(); await page.locator('#exportDialog [data-act="download"]').click(); });
     assert.equal(book.serials.length, 1);
+
+    // Hela listan, t.ex. Åk ut, som Excel med lägesblad – utan att markera något.
+    await page.locator('#worklistDialog [data-act="close"]').click().catch(() => {});
+    await page.evaluate(() => { state.marked.clear(); LeakApp.setList("dispatch", null, "list"); });
+    const dispatchCount = await page.evaluate(() => state.visible.length);
+    assert.ok(dispatchCount > 0);
+    const listButton = page.locator('#selectionBar .sel-actions > [data-sel="excel-list"]');
+    assert.equal(await listButton.innerText(), "Excel");
+    assert.equal(await listButton.getAttribute("aria-label"), `Excel: hela listan Åk ut, ${dispatchCount} mätare`);
+    await listButton.click();
+    assert.match(await page.locator("#exportTitle").innerText(), new RegExp(`Exportera ${dispatchCount} mätare`));
+    book = await download(() => page.locator('#exportDialog [data-act="download"]').click());
+    assert.equal(book.serials.length, dispatchCount, "Hela listan, inget mer");
+    assert.equal(book.board.A1, "ÅK UT · LÄGET JUST NU");
+    assert.match(book.name, /^Leaksok-Ak-ut-\d{4}-\d{2}-\d{2}-\d+-matare\.xlsx$/);
+    assert.match(book.parts["xl/worksheets/sheet1.xml"], /type="dataBar"/);
 
     // Phone layout of the work list.
     await page.setViewportSize({ width: 390, height: 844 });
