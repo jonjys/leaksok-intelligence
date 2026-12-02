@@ -177,3 +177,34 @@ test('A 24-case daily review sends compact evidence with the full local screenin
   assert.throws(() => Evidence.build({ ...body, cases: body.cases.concat({ ...body.cases[0], caseId: 'm25' }) }));
   assert.throws(() => Evidence.build({ ...body, cases: [{ ...body.cases[0], address: 'PRIVATE' }, ...body.cases.slice(1)] }));
 });
+test('Gemensam ökning blir ett belägg med skala: stor procent men liten nivå sägs rakt ut',()=>{
+ const f=fixture();f.cases[0].pooled={key:'p1',type:'main_line',role:'peak',members:5,strength:7.2,levelDelta:5,baseLevel:10};
+ const c=Evidence.build(f).cases[0],e=c.evidence.find(x=>x.title==='Gemensam ökning');
+ assert.ok(e);assert.match(e.detail,/Huvudledning\?/);assert.match(e.detail,/störst i gruppen/);assert.match(e.detail,/\+50 % låter mycket men är bara \+5 i nivå/);
+ const sv=fixture();sv.cases[0].pooled={key:'p1',type:'single_source',role:'peak',members:1,strength:6,levelDelta:20,baseLevel:150};
+ assert.match(Evidence.build(sv).cases[0].evidence.find(x=>x.title==='Gemensam ökning').detail,/servis \(SV\)[\s\S]*Bara \+13 % men \+20 i nivå/);
+ for(const mutate of [p=>p.key='PRIVATE',p=>p.type='address',p=>p.address='X',p=>p.members=0,p=>p.role='boss',p=>p.baseLevel=-1]){const bad=fixture();bad.cases[0].pooled={key:'p1',type:'main_line',role:'peak',members:5,strength:7,levelDelta:5,baseLevel:10};mutate(bad.cases[0].pooled);assert.throws(()=>Evidence.build(bad));}
+ assert.match(Evidence.planPrompt,/Gemensam ökning/);assert.equal(Evidence.PLAN_PROMPT_VERSION,'daily-plan-3.5');
+});
+test('Smart koll räknas om på servern ur fallets avläsningar och appens ja/nej-flaggor blir egna belägg',()=>{
+ // Smygande ökning över sju månader: servern hittar den själv.
+ const values=Array.from({length:210},(_,i)=>Math.round((8+9*i/209)*10)/10);
+ const f=fixture(values);f.cases[0].readings=values.map((value,i)=>({date:new Date(Date.UTC(2026,3,5)+i*864e5).toISOString().slice(0,10),value}));
+ f.exportDate=f.cases[0].readings.at(-1).date;f.cases[0].vendor.exportDate=f.exportDate;f.cases[0].totalReadingDays=values.length;f.cases[0].importQuality.exportRows=values.length;
+ const c=Evidence.build(f).cases[0];
+ assert.ok(c.evidence.some(e=>e.title==='Smart koll: smygande ökning'&&/Smygande ökning: ca [\d,]+ → [\d,]+ på 7 månader/.test(e.detail)),JSON.stringify(c.evidence.map(e=>e.title)));
+ // Mätarbyte och hela gatan kan bara appen se: ja/nej, inget annat.
+ const g=fixture();g.cases[0].context={newLeakCode:false,newKamstrup:true,newAcoustic:false,meterSwap:true,streetBurst:false};
+ const titles=Evidence.build(g).cases[0].evidence.map(e=>e.title);
+ assert.ok(titles.includes('Smart koll: ny hos Kamstrup'));assert.ok(titles.includes('Smart koll: troligen inte läcka (mätarbyte)'));
+ assert.ok(!titles.includes('Smart koll: ny LEAK-kod'));
+ for(const bad of [{meterSwap:'ja'},{address:true},{meterSwap:true,note:'x'}]){const h=fixture();h.cases[0].context=bad;assert.throws(()=>Evidence.build(h));}
+});
+test('Sedan igår följer med dagens plan som antal och prompten säger hur de används',()=>{
+ const f=fixture();f.version=3;f.mode='daily';f.examined=500;f.candidates=1;
+ f.today={newSignals:3,growing:2,quieted:1,stopped:0,newLeakCodes:1,newKamstrup:0,newAcoustic:0,slow:4,notLeak:7};
+ const built=Evidence.build(f);assert.deepEqual(built.today,f.today);
+ for(const mutate of [t=>t.growing=-1,t=>t.growing=501,t=>t.address='X',t=>t.growing='2']){const g=structuredClone(f);mutate(g.today);assert.throws(()=>Evidence.build(g));}
+ const sel=structuredClone(f);sel.mode='selection';assert.throws(()=>Evidence.build(sel),'Bara dagens plan har Sedan igår');
+ assert.match(Evidence.planPrompt,/Smart koll/);assert.match(Evidence.planPrompt,/today \(Sedan igår\)/);
+});

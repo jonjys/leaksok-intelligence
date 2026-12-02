@@ -38,6 +38,10 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
     const counts=await page.evaluate(()=>({dispatch:state.meters.filter(m=>m.category==='dispatch').length,fresh:state.meters.filter(m=>LeakApp.inList(m,'fresh')).length}));
     assert.equal(await page.locator('.blk.red b').textContent(),String(counts.dispatch));
     assert.equal(await page.locator('.blk.amber b').textContent(),String(counts.fresh));
+    // LEAK = efter mätaren: en rad om nya koder, höghus med ständigt flöde visas inte som kort.
+    assert.match(await page.locator('.today-leak').textContent(),/1 nya LEAK-koder.*efter mätaren.*1 mätare med ständigt flöde/s);
+    assert.equal(await page.locator('.today-card[data-meter="90000020"], .today-row[data-meter="90000020"]').count(),0);
+    assert.equal(await page.locator('.today-card[data-meter="90000014"]').count(),0,'Kundsidan blir inget ledningskort');
     // Procent visas som procent, inte som andel.
     const pct=await page.evaluate(()=>{const id=document.querySelector('.today-card[data-meter]').dataset.meter;return Math.round(state.byId.get(id).finding.pct*100);});
     assert.match(await page.locator('.today-card[data-meter] .pct').first().textContent(),new RegExp(`${Math.abs(pct)}\\s*%`));
