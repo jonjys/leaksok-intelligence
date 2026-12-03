@@ -96,6 +96,12 @@ Ett separat analyslager söker samtidiga ökningar på minst tre olika adresser.
 
 ## Excel-arbetslista (src/field-export.js, src/xlsx-writer.js)
 
+Arbetsboken har även bladet **Läget** (sist): när den exporterades, senaste import, antal mätare, hur många som är utförda eller har kommentar, hur många som saknar färsk avläsning och antal per status. Det räknar bara på de exporterade raderna. Bladet känns igen som LeakSöks egen fil och importeras inte som historik.
+
+**Smart koll vid import** (`src/import-check.js`): varje ny export jämförs med historiken före importen. Kollen noterar gammal eller framtida exportdatum, dagar som saknas mellan exporter, mätare som försvunnit eller tillkommit jämfört med föregående export (delexport), rader utan värde eller avläsningsdatum, samt datum som hämtats från filens ändringstid. Resultatet visas som "Koll" i importloggen och som en rad i statusen. Kollen ändrar inga data och stoppar aldrig en import.
+
+**Telefonlayout** (`src/phone-bold.css`): tyngre text, större träffytor och tydligare adress och status under 761 px. Fältläget har egna, tyngre regler.
+
 **Arbetslista** finns också som egen lista i vänstermenyn (i mobilen i listväljaren), och **Visa på karta** i arbetslistans dialog öppnar den direkt. Listan och kartan visar då bara mätarna du lagt i arbetslistan, även sådana i dolda grupper som Efter mätare eller Säsong. Tar du bort en mätare ur arbetslistan försvinner den från kartan direkt, även om den var markerad: markeringen släpps. En kommentar visas direkt i de andra öppna kommentarsfälten för samma mätare (utfälld rad, Stor graf och arbetslistan), så en senare ändring där skriver inte över den.
 
 - **Arbetslista**: Adress, Serienummer (text), Status, Senast avläst, Senaste värde, Förändring sedan föregående (värde och %), Huvudorsak, Rekommenderad kontroll, Kommentar, Utförd (Ej utförd/Klar, raden blir grön). Excel-tabell med filter, fryst rubrik, liggande utskrift en sida bred.

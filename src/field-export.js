@@ -98,6 +98,26 @@
     };
   }
 
+  /* Sammanfattning överst i arbetsboken: vad listan innehåller just nu. Räknar
+     bara på de exporterade raderna, inga andra mätare. */
+  function situationRows(rows, exportedAt) {
+    const count = (fn) => rows.filter(fn).length;
+    const dates = rows.map((r) => r.lastExport).filter((d) => d instanceof Date && !Number.isNaN(d.getTime()));
+    const latest = dates.length ? new Date(Math.max(...dates)) : null;
+    const out = [
+      { term: "Exporterad", text: Engine.fmtDate(exportedAt, true) },
+      { term: "Senaste import (export)", text: latest ? Engine.fmtDate(latest, true) : "okänd" },
+      { term: "Mätare i listan", text: String(rows.length) },
+      { term: "Utförda (Klar)", text: `${count((r) => r.done === "Klar")} av ${rows.length}` },
+      { term: "Med kommentar", text: String(count((r) => r.comment)) },
+      { term: "Utan färsk avläsning (7 dagar eller mer)", text: String(count((r) => r.ageDays != null && r.ageDays >= 7)) },
+    ];
+    const byStatus = new Map();
+    for (const r of rows) byStatus.set(r.status, (byStatus.get(r.status) || 0) + 1);
+    for (const [status, n] of [...byStatus].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "sv"))) out.push({ term: `Status: ${status}`, text: String(n) });
+    return out;
+  }
+
   const statusStyle = (row) => `status_${STATUS_COLOR[row.category] || "gray"}`;
 
   function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority" } = {}) {
@@ -186,6 +206,14 @@
           ],
           rows: DEFINITIONS,
         },
+        {
+          name: "Läget", freeze: { rows: 1, cols: 0 }, print: { title: "LeakSök – läget", subtitle, landscape: false },
+          columns: [
+            { header: "Läget", key: "term", width: 34, style: "bold" },
+            { header: "Värde", key: "text", width: 40 },
+          ],
+          rows: situationRows(rows, exportedAt),
+        },
       ],
     };
   }
@@ -213,6 +241,6 @@
     return `Leaksok-Arbetslista-${day}${count ? `-${count}-matare` : ""}.xlsx`;
   }
 
-  return { buildWorkbook, rowFor, statusText, fileName, DEFINITIONS };
+  return { buildWorkbook, rowFor, statusText, fileName, situationRows, DEFINITIONS };
 }));
 

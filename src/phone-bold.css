@@ -1,0 +1,24 @@
+/* Fetare telefonlayout: tyngre text, större träffytor och tydligare status på
+   små skärmar. Laddas efter övriga stilar och ändrar inget över 760 px.
+   Fältläget har egna, tyngre regler (field-mode.css) som vinner här. */
+@media (max-width: 760px) {
+  :root { font-size: 16px; }
+  body { font-weight: 600; }
+  h2, h3 { font-weight: 800; }
+  .brand h1 { font-weight: 900; }
+  button, .btn, summary { min-height: 44px; font-weight: 800; }
+  .copy-addr { width: 36px; height: 36px; min-height: 36px; }
+  input, select, textarea { min-height: 44px; font-size: 16px; font-weight: 700; }
+  .rail-select select { min-height: 48px; font-weight: 800; }
+  .meters tr.row { padding: 12px 10px; gap: 6px 10px; }
+  .meters tr.row .c-addr { font-size: 17px; font-weight: 800; line-height: 1.25; }
+  .meters tr.row .c-status { font-weight: 800; }
+  .meters tr.row .c-latest { font-size: 15px; font-weight: 700; }
+  .meters tr.row .c-reason { font-weight: 600; line-height: 1.35; }
+  .c-check input { width: 24px; height: 24px; min-height: 24px; }
+  .brief-stats button { font-weight: 800; }
+  .import-line { font-size: 14px; font-weight: 700; }
+  .import-log summary { font-weight: 800; }
+  .import-log li { font-size: 14px; font-weight: 600; }
+  .pager button { min-width: 48px; }
+}
