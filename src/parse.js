@@ -129,7 +129,7 @@
 
   // LeakSöks egen Excel (arbetslista, analysunderlag eller kopierad lista)
   // har Adress, Serienummer och Senaste värde men är ingen Kamstrup-export.
-  const OWN_SHEETS = ["arbetslista", "analysunderlag"];
+  const OWN_SHEETS = ["arbetslista", "analysunderlag", "läget"];
   const OWN_COLUMNS = ["huvudorsak", "rekommenderad kontroll", "jämförelsenivå"];
   const OWN_EXPORT = "filen är LeakSöks egen arbetslista, inte en Kamstrup-export";
   const isOwnWorkbook = (sheetNames) => (sheetNames || []).some((name) => OWN_SHEETS.includes(cleanText(name).toLowerCase()));

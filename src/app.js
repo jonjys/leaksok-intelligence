@@ -261,7 +261,8 @@
     state.importing = true;
     els.pickFiles.disabled = true;
     const previousStatus = els.importLine.hidden ? "" : els.importStatus.textContent;
-    const warnings = [], errors = [], accepted = [], rejected = [];
+    const warnings = [], errors = [], accepted = [], rejected = [], checkNotes = [], newExports = [];
+    const historyBefore = state.files;
     let added = 0, duplicates = 0, updated = 0, reviewAfter = false;
     const next = [...state.files];
     const signature = LeakComparison.fingerprint;
@@ -288,7 +289,9 @@
             continue;
           }
           // A same-named file from another day, or with other content, is kept: history is never dropped.
-          next.push({ name: file.name, exportDate: parsed.exportDate, exportDateSource: parsed.exportDateSource, importedAt: new Date().toISOString(), rows: parsed.rows });
+          const entry = { name: file.name, exportDate: parsed.exportDate, exportDateSource: parsed.exportDateSource, importedAt: new Date().toISOString(), rows: parsed.rows };
+          next.push(entry);
+          newExports.push(entry);
           parsed.warnings.forEach((w) => warnings.push(`${file.name}: ${w}`));
           added++;
           accepted.push(file.name);
@@ -312,6 +315,8 @@
         renderSource();
         return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
       }
+      // Smart koll: varje ny export jämförs med historiken före importen.
+      try { checkNotes.push(...LeakImportCheck.checkImport(newExports, historyBefore, new Date())); } catch { /* kollen får aldrig stoppa en import */ }
       const previous = state.files;
       const previousDirty = state.historyDirty;
       state.files = next.sort((a, b) => a.exportDate - b.exportDate || a.name.localeCompare(b.name));
@@ -328,8 +333,9 @@
         return { saved: false, accepted: [] };
       }
       const saved = state.historyDirty || state.storageError ? await persist(true) : true;
-      setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
-      renderImportLog(warnings, errors);
+      const attention = checkNotes.filter((n) => n.level === "warn").length;
+      setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}${attention ? ` Koll: ${attention} ${attention === 1 ? "sak" : "saker"} att titta på.` : checkNotes.length ? " Koll: inget avvikande." : ""}`);
+      renderImportLog(warnings, errors, checkNotes);
       renderSource();
       reviewAfter = saved;
       return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
@@ -341,11 +347,11 @@
     }
   }
   function setImportStatus(text) { els.importLine.hidden = !text; els.importStatus.textContent = text; }
-  function renderImportLog(warnings, errors) {
-    els.importLogEntries.replaceChildren(...[...errors.map((e) => `Kunde inte läsa: ${e}`), ...warnings.map((w) => `Varning: ${w}`)].map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
-    els.importLog.hidden = !warnings.length && !errors.length;
+  function renderImportLog(warnings, errors, notes = []) {
+    els.importLogEntries.replaceChildren(...[...errors.map((e) => `Kunde inte läsa: ${e}`), ...warnings.map((w) => `Varning: ${w}`), ...notes.map((n) => `Koll${n.level === "warn" ? " – titta på" : ""}: ${n.text}`)].map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+    els.importLog.hidden = !warnings.length && !errors.length && !notes.length;
     els.importLog.open = false;
-    els.importLogSummary.textContent = `Importlogg · ${warnings.length} varningar · ${errors.length} filer kunde inte läsas`;
+    els.importLogSummary.textContent = `Importlogg · ${warnings.length} varningar · ${notes.length} kollnoteringar · ${errors.length} filer kunde inte läsas`;
   }
 
   // One source, one status. The directory handle stays local in IndexedDB.
