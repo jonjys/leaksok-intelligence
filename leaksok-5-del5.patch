@@ -1,0 +1,831 @@
+From 960c8a0ec584c211cc1f855a2471360c857c29bb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 22:39:19 +0100
+Subject: [PATCH 5/5] =?UTF-8?q?Del=205/5:=20Tester=20f=C3=B6r=20LEAK,=20ge?=
+ =?UTF-8?q?mensamma=20=C3=B6kningar=20och=20Smart=20koll?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RQL6KzdKNBiKzvSFWyqLPV
+---
+ .github/workflows/verify.yml        |   2 +
+ tests/ai-evidence.test.js           |  31 +++++
+ tests/ai-memory.test.js             |   2 +-
+ tests/browser-smoke.cjs             |   4 +-
+ tests/engine.test.js                |  21 ++-
+ tests/field-mode-browser.cjs        |   4 +
+ tests/fixtures/synthetic-exports.js |   6 +-
+ tests/insights.test.js              | 130 +++++++++++++++++++
+ tests/pooled-browser.cjs            |  70 ++++++++++
+ tests/pooled-signals.test.js        | 193 ++++++++++++++++++++++++++++
+ tests/review-plan.test.js           |  56 +++++++-
+ tests/smart-browser.cjs             |  97 ++++++++++++++
+ tests/studio-browser.cjs            |   5 +-
+ 13 files changed, 604 insertions(+), 17 deletions(-)
+ create mode 100644 tests/insights.test.js
+ create mode 100644 tests/pooled-browser.cjs
+ create mode 100644 tests/pooled-signals.test.js
+ create mode 100644 tests/smart-browser.cjs
+
+diff --git a/.github/workflows/verify.yml b/.github/workflows/verify.yml
+index 97deebc..0ac5e21 100644
+--- a/.github/workflows/verify.yml
++++ b/.github/workflows/verify.yml
+@@ -50,6 +50,8 @@ jobs:
+       - run: node tests/case-learning-browser.cjs
+       - run: node tests/worklist-map-browser.cjs
+       - run: node tests/field-mode-browser.cjs
++      - run: node tests/pooled-browser.cjs
++      - run: node tests/smart-browser.cjs
+       - run: node tests/field-phone-browser.cjs
+       - run: node tests/field-ai-browser.cjs
+       - run: node tests/daily-flow-browser.cjs
+diff --git a/tests/ai-evidence.test.js b/tests/ai-evidence.test.js
+index 40b30c3..257139a 100644
+--- a/tests/ai-evidence.test.js
++++ b/tests/ai-evidence.test.js
+@@ -177,3 +177,34 @@ test('A 24-case daily review sends compact evidence with the full local screenin
+   assert.throws(() => Evidence.build({ ...body, cases: body.cases.concat({ ...body.cases[0], caseId: 'm25' }) }));
+   assert.throws(() => Evidence.build({ ...body, cases: [{ ...body.cases[0], address: 'PRIVATE' }, ...body.cases.slice(1)] }));
+ });
++test('Gemensam ökning blir ett belägg med skala: stor procent men liten nivå sägs rakt ut',()=>{
++ const f=fixture();f.cases[0].pooled={key:'p1',type:'main_line',role:'peak',members:5,strength:7.2,levelDelta:5,baseLevel:10};
++ const c=Evidence.build(f).cases[0],e=c.evidence.find(x=>x.title==='Gemensam ökning');
++ assert.ok(e);assert.match(e.detail,/Huvudledning\?/);assert.match(e.detail,/störst i gruppen/);assert.match(e.detail,/\+50 % låter mycket men är bara \+5 i nivå/);
++ const sv=fixture();sv.cases[0].pooled={key:'p1',type:'single_source',role:'peak',members:1,strength:6,levelDelta:20,baseLevel:150};
++ assert.match(Evidence.build(sv).cases[0].evidence.find(x=>x.title==='Gemensam ökning').detail,/servis \(SV\)[\s\S]*Bara \+13 % men \+20 i nivå/);
++ for(const mutate of [p=>p.key='PRIVATE',p=>p.type='address',p=>p.address='X',p=>p.members=0,p=>p.role='boss',p=>p.baseLevel=-1]){const bad=fixture();bad.cases[0].pooled={key:'p1',type:'main_line',role:'peak',members:5,strength:7,levelDelta:5,baseLevel:10};mutate(bad.cases[0].pooled);assert.throws(()=>Evidence.build(bad));}
++ assert.match(Evidence.planPrompt,/Gemensam ökning/);assert.equal(Evidence.PLAN_PROMPT_VERSION,'daily-plan-3.5');
++});
++test('Smart koll räknas om på servern ur fallets avläsningar och appens ja/nej-flaggor blir egna belägg',()=>{
++ // Smygande ökning över sju månader: servern hittar den själv.
++ const values=Array.from({length:210},(_,i)=>Math.round((8+9*i/209)*10)/10);
++ const f=fixture(values);f.cases[0].readings=values.map((value,i)=>({date:new Date(Date.UTC(2026,3,5)+i*864e5).toISOString().slice(0,10),value}));
++ f.exportDate=f.cases[0].readings.at(-1).date;f.cases[0].vendor.exportDate=f.exportDate;f.cases[0].totalReadingDays=values.length;f.cases[0].importQuality.exportRows=values.length;
++ const c=Evidence.build(f).cases[0];
++ assert.ok(c.evidence.some(e=>e.title==='Smart koll: smygande ökning'&&/Smygande ökning: ca [\d,]+ → [\d,]+ på 7 månader/.test(e.detail)),JSON.stringify(c.evidence.map(e=>e.title)));
++ // Mätarbyte och hela gatan kan bara appen se: ja/nej, inget annat.
++ const g=fixture();g.cases[0].context={newLeakCode:false,newKamstrup:true,newAcoustic:false,meterSwap:true,streetBurst:false};
++ const titles=Evidence.build(g).cases[0].evidence.map(e=>e.title);
++ assert.ok(titles.includes('Smart koll: ny hos Kamstrup'));assert.ok(titles.includes('Smart koll: troligen inte läcka (mätarbyte)'));
++ assert.ok(!titles.includes('Smart koll: ny LEAK-kod'));
++ for(const bad of [{meterSwap:'ja'},{address:true},{meterSwap:true,note:'x'}]){const h=fixture();h.cases[0].context=bad;assert.throws(()=>Evidence.build(h));}
++});
++test('Sedan igår följer med dagens plan som antal och prompten säger hur de används',()=>{
++ const f=fixture();f.version=3;f.mode='daily';f.examined=500;f.candidates=1;
++ f.today={newSignals:3,growing:2,quieted:1,stopped:0,newLeakCodes:1,newKamstrup:0,newAcoustic:0,slow:4,notLeak:7};
++ const built=Evidence.build(f);assert.deepEqual(built.today,f.today);
++ for(const mutate of [t=>t.growing=-1,t=>t.growing=501,t=>t.address='X',t=>t.growing='2']){const g=structuredClone(f);mutate(g.today);assert.throws(()=>Evidence.build(g));}
++ const sel=structuredClone(f);sel.mode='selection';assert.throws(()=>Evidence.build(sel),'Bara dagens plan har Sedan igår');
++ assert.match(Evidence.planPrompt,/Smart koll/);assert.match(Evidence.planPrompt,/today \(Sedan igår\)/);
++});
+diff --git a/tests/ai-memory.test.js b/tests/ai-memory.test.js
+index bacc353..38ecc82 100644
+--- a/tests/ai-memory.test.js
++++ b/tests/ai-memory.test.js
+@@ -96,7 +96,7 @@ test('The daily prompt asks what is new since yesterday and forbids repeating fi
+   let status, data; const res = { setHeader() {}, status(n) { status = n; return this; }, json(v) { data = v; }, end() {} };
+   const info = console.info; console.info = () => {};
+   try { await h({ method: 'POST', headers: { authorization: `Bearer ${code}`, 'content-type': 'application/json', host: 'example.test' }, body }, res); } finally { console.info = info; }
+-  assert.equal(status, 200); assert.equal(data.promptVersion, 'daily-plan-3.2'); assert.equal(sent.system, Evidence.planPrompt);
++  assert.equal(status, 200); assert.equal(data.promptVersion, 'daily-plan-3.5'); assert.equal(sent.system, Evidence.planPrompt);
+   assert.equal(JSON.parse(sent.messages[0].content).previousPlan.carried, 1);
+   assert.match(sent.messages[0].content, /lagad läcka/);
+ });
+diff --git a/tests/browser-smoke.cjs b/tests/browser-smoke.cjs
+index b9cbc5c..5b941e0 100644
+--- a/tests/browser-smoke.cjs
++++ b/tests/browser-smoke.cjs
+@@ -17,7 +17,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
+   const row = (id) => page.locator(`#rows tr[data-id="${id}"]`);
+   const meter = (id) => page.evaluate((i) => { const m = state.byId.get(i); return m && { category: m.category, summary: m.summary, latest: m.latest?.value, priority: m.priority, label: state.labels[i] || null, obs: m.observations }; }, id);
+   const list = async (key) => {
+-    if (["customer_side", "seasonal", "noise", "ignored"].includes(key)) key = "hidden";
++    if (["customer_side", "always_flow", "seasonal", "noise", "ignored"].includes(key)) key = "hidden";
+     const button = page.locator(`#rail [data-list="${key}"]`).first();
+     if (!(await button.isVisible())) await page.locator("#rail .rail-more > summary").click();
+     await button.click();
+@@ -52,6 +52,8 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
+     assert.equal(await page.locator("#rail [data-list='suspect'] b").textContent(), String(await page.evaluate(() => state.visible.length)));
+     await list("customer_side");
+     assert.equal(await row("90000014").count(), 1, "LEAK info code goes to Efter mätare");
++    await list("always_flow");
++    assert.equal(await row("90000020").count(), 1, "LEAK i varje export går till Ständigt flöde, även när nivån stiger");
+     await list("stale_contact");
+     assert.match(await row("90000009").textContent(), /Ingen ny avläsning sedan 9 sep/);
+ 
+diff --git a/tests/engine.test.js b/tests/engine.test.js
+index e06bbf6..443ec19 100644
+--- a/tests/engine.test.js
++++ b/tests/engine.test.js
+@@ -79,9 +79,12 @@ test("A fresh, clearly sustained relative rise can justify a field check below 7
+   const dry = analyze(samples, { info: samples.map(() => "DRY") });
+   assert.notEqual(dry.category, "dispatch");
+   assert.ok(dry.field.blockers.some(b => b.key === "dry"));
+-  const leak = analyze(samples, { info: samples.map(() => "LEAK") });
+-  assert.equal(leak.category, "customer_side");
++  const leak = analyze(samples, { info: samples.map((_, i) => i >= samples.length - 3 ? "LEAK" : "") });
++  assert.equal(leak.category, "customer_side", "Ny LEAK-kod: flöde efter mätaren, inte ledningsfall");
+   assert.equal(leak.field, null);
++  const always = analyze(samples, { info: samples.map(() => "LEAK") });
++  assert.equal(always.category, "always_flow", "LEAK i nästan varje export: vattnet går alltid (höghus)");
++  assert.equal(always.field, null);
+ });
+ 
+ test("4. observerad återgång 5 → 100 → 5 är tillfällig topp", () => {
+@@ -232,9 +235,19 @@ test("14. nollställning bedömer bara avläsningar efter tidpunkten", () => {
+ });
+ 
+ test("15. infokoder: LEAK/BURST efter mätare, akustisk Läckage är inte LEAK, DRY är inte kontaktfel", () => {
+-  const leak = analyze(flat(9, 10), { info: flat("LEAK", 10) });
++  const leak = analyze(flat(9, 10), { info: [...flat("", 7), ...flat("LEAK", 3)] });
+   assert.equal(leak.category, "customer_side");
+-  assert.match(leak.summary, /^Infokod LEAK/);
++  assert.equal(leak.codes.leakNew, true);
++  assert.match(leak.summary, /^Ny LEAK-kod sedan/);
++  assert.ok(leak.observations.some((o) => /efter mätaren \(kundsidan\), inte servis eller huvudledning/.test(o)));
++  const always = analyze(flat(9, 10), { info: flat("LEAK", 10) });
++  assert.equal(always.category, "always_flow");
++  assert.equal(always.codes.alwaysFlow, true);
++  assert.match(always.summary, /^Ständigt flöde: LEAK-kod i 100 %/);
++  const sometimes = analyze(flat(9, 10), { info: [...flat("LEAK", 6), ...flat("", 4)] });
++  assert.equal(sometimes.category, "always_flow", "Ofta LEAK men inte i dag: fortfarande ett hus där vattnet nästan alltid går");
++  const burst = analyze(flat(9, 10), { info: [...flat("LEAK", 9), "BURST, LEAK"] });
++  assert.equal(burst.category, "customer_side", "BURST visas även i hus med ständigt flöde");
+   const acoustic = analyze([...flat(12, 10), ...flat(45, 8)], { events: [...flat("", 10), ...flat("Läckage", 8)] });
+   assert.equal(acoustic.codes.leak, false);
+   assert.equal(acoustic.codes.acousticLeak, true);
+diff --git a/tests/field-mode-browser.cjs b/tests/field-mode-browser.cjs
+index 6c3d518..a34a326 100644
+--- a/tests/field-mode-browser.cjs
++++ b/tests/field-mode-browser.cjs
+@@ -38,6 +38,10 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
+     const counts=await page.evaluate(()=>({dispatch:state.meters.filter(m=>m.category==='dispatch').length,fresh:state.meters.filter(m=>LeakApp.inList(m,'fresh')).length}));
+     assert.equal(await page.locator('.blk.red b').textContent(),String(counts.dispatch));
+     assert.equal(await page.locator('.blk.amber b').textContent(),String(counts.fresh));
++    // LEAK = efter mätaren: en rad om nya koder, höghus med ständigt flöde visas inte som kort.
++    assert.match(await page.locator('.today-leak').textContent(),/1 nya LEAK-koder.*efter mätaren.*1 mätare med ständigt flöde/s);
++    assert.equal(await page.locator('.today-card[data-meter="90000020"], .today-row[data-meter="90000020"]').count(),0);
++    assert.equal(await page.locator('.today-card[data-meter="90000014"]').count(),0,'Kundsidan blir inget ledningskort');
+     // Procent visas som procent, inte som andel.
+     const pct=await page.evaluate(()=>{const id=document.querySelector('.today-card[data-meter]').dataset.meter;return Math.round(state.byId.get(id).finding.pct*100);});
+     assert.match(await page.locator('.today-card[data-meter] .pct').first().textContent(),new RegExp(`${Math.abs(pct)}\\s*%`));
+diff --git a/tests/fixtures/synthetic-exports.js b/tests/fixtures/synthetic-exports.js
+index 631354f..802e4e0 100644
+--- a/tests/fixtures/synthetic-exports.js
++++ b/tests/fixtures/synthetic-exports.js
+@@ -54,12 +54,14 @@ const SCENARIOS = {
+     series: (d, n) => ({ value: d < n - 5 ? 14 + (d % 3) : 58 + (d % 2), readDay: d }) },
+   "90000013": { address: "BASLINJEVÄGEN 25 NORSBORG 14559", area: "NORSBORG", title: "Äldre baslinje 34, föregående 11, senaste 20",
+     series: (d, n) => ({ value: d < n - 6 ? 34 : d < n - 1 ? 11 : 20, readDay: d }) },
+-  "90000014": { address: "KUNDVÄGEN 27 ALBY 14559", area: "ALBY", title: "Infokod LEAK (förbrukning efter mätaren)",
+-    series: (d) => ({ value: 9, readDay: d, info: "LEAK" }) },
++  "90000014": { address: "KUNDVÄGEN 27 ALBY 14559", area: "ALBY", title: "Ny infokod LEAK (förbrukning efter mätaren)",
++    series: (d, n) => ({ value: 9, readDay: d, info: d >= n - 3 ? "LEAK" : "" }) },
+   "90000015": { address: "TORRVÄGEN 29 TUMBA 14730", area: "TUMBA", title: "Infokod DRY",
+     series: (d) => ({ value: 3, readDay: d, info: "DRY" }) },
+   "90000016": { address: "AKUSTIKVÄGEN 31 FITTJA 14551", area: "FITTJA", title: "Akustisk händelse Läckage, stigande",
+     series: (d, n) => ({ value: d < n - 10 ? 12 : 45 + (d % 3), readDay: d, events: d >= n - 7 ? "Läckage" : "" }) },
++  "90000020": { address: "HÖGHUSVÄGEN 1 -9 NORSBORG 14559", area: "NORSBORG", title: "Ständigt flöde: LEAK i varje export (flerbostadshus)",
++    series: (d, n) => ({ value: d < n - 6 ? 70 + (d % 4) : 95 + (d % 3), readDay: d, info: "LEAK" }) },
+   "90000017": { address: "FORMELVÄGEN 33 TUMBA 14730", area: "TUMBA", title: "Adress som ser ut som formel",
+     series: (d) => ({ value: 6, readDay: d }), addressOverride: "=HYPERLINK(\"http://x\")" },
+ };
+diff --git a/tests/insights.test.js b/tests/insights.test.js
+new file mode 100644
+index 0000000..776b314
+--- /dev/null
++++ b/tests/insights.test.js
+@@ -0,0 +1,130 @@
++const test = require("node:test");
++const assert = require("node:assert/strict");
++const Engine = require("../src/engine.js");
++const Insights = require("../src/insights.js");
++
++// Påhittade mätare och adresser. En export per dag fram till 2026-12-01.
++const DAY = 86400000;
++function files(meters, days, end = "2026-12-01") {
++  const last = new Date(`${end}T06:30:00`);
++  const out = [];
++  for (let d = 0; d < days; d++) {
++    const exportDate = new Date(last.getTime() - (days - 1 - d) * DAY);
++    const readAt = new Date(exportDate); readAt.setHours(4, 0, 0, 0);
++    const rows = [];
++    for (const m of meters) {
++      const v = m.value(d, days);
++      if (v == null) continue;
++      rows.push({ id: m.id, serial: m.id, address: m.address, area: m.area || "TUMBA", readAt, current: v,
++        infoCode: m.info?.(d, days) || "", activeEvents: m.events?.(d, days) || "", interestRank: m.rank?.(d, days) ?? undefined });
++    }
++    out.push({ name: `Filtrerade mätare ${d}.csv`, exportDate, rows });
++  }
++  return out;
++}
++const wobble = (d) => [0, 0.4, -0.3, 0.2, -0.4, 0.3, 0][d % 7];
++function run(meters, days, labels = {}) {
++  const result = Engine.analyzeAll(files(meters, days), labels);
++  const byId = new Map(result.meters.map((m) => [m.id, m]));
++  const codes = (id) => (byId.get(id)?.insights || []).map((i) => i.code);
++  return { result, byId, codes, text: (id, code) => byId.get(id).insights.find((i) => i.code === code)?.text || "" };
++}
++const quiet = (id, address, level = 8) => ({ id, address, value: (d) => level + wobble(d) });
++
++test("smygande ökning över månader hittas, ett enskilt språng gör det inte", () => {
++  const r = run([
++    { id: "c1", address: "SMYGVÄGEN 1 TUMBA 14730", value: (d, n) => 8 + 9 * (d / (n - 1)) + wobble(d) },
++    { id: "c2", address: "SPRÅNGVÄGEN 1 TUMBA 14730", value: (d, n) => (d < n - 60 ? 8 : 17) + wobble(d) },
++    quiet("c3", "LUGNAVÄGEN 1 TUMBA 14730"),
++  ], 220);
++  assert.ok(r.codes("c1").includes("creeping"), JSON.stringify(r.byId.get("c1").insights));
++  assert.match(r.text("c1", "creeping"), /Smygande ökning: ca (8|9) → 1[67] på 7 månader/);
++  assert.ok(!r.codes("c2").includes("creeping"), "Ett språng är en nivåändring");
++  assert.deepEqual(r.codes("c3"), []);
++});
++
++test("förhöjd igen: en tidigare period som gick tillbaka och en ny nu", () => {
++  const r = run([
++    { id: "r1", address: "ÅTERVÄGEN 2 TUMBA 14730", value: (d, n) => { const age = n - 1 - d; return (age >= 70 && age < 78) || age < 6 ? 24 + wobble(d) : 8 + wobble(d); } },
++    { id: "r2", address: "ÅTERVÄGEN 4 TUMBA 14730", value: (d, n) => { const age = n - 1 - d; return [100, 60, 20].some((s) => age >= s && age < s + 7) ? 24 + wobble(d) : 8 + wobble(d); } },
++    quiet("r3", "ÅTERVÄGEN 9 TUMBA 14730"),
++  ], 130);
++  assert.ok(r.codes("r1").includes("recurring"));
++  assert.match(r.text("r1", "recurring"), /Andra gången på 4 månader.*Nu förhöjd igen/);
++  assert.ok(r.codes("r2").includes("recurring"));
++  assert.match(r.text("r2", "recurring"), /Kommer och går: 3 förhöjda perioder/);
++  assert.ok(!r.codes("r3").includes("recurring"));
++});
++
++test("sedan igår: växer, föll tillbaka (lagad?), slutat skicka, ny LEAK, ny Kamstrup-rang och ljudhändelse", () => {
++  const r = run([
++    { id: "g1", address: "VÄXVÄGEN 1 TUMBA 14730", value: (d, n) => { const age = n - 1 - d; return age === 0 ? 46 : age < 20 ? 30 + wobble(d) : 8 + wobble(d); } },
++    { id: "q1", address: "TYSTVÄGEN 1 TUMBA 14730", value: (d, n) => { const age = n - 1 - d; return age < 3 ? 8 + wobble(d) : age < 30 ? 40 + wobble(d) : 8 + wobble(d); } },
++    { id: "s1", address: "TAPPVÄGEN 1 TUMBA 14730", value: (d, n) => (n - 1 - d < 4 ? null : 60 + wobble(d)) },
++    { id: "l1", address: "KUNDVÄGEN 1 TUMBA 14730", value: (d) => 8 + wobble(d), info: (d, n) => (d === n - 1 ? "LEAK" : "") },
++    { id: "k1", address: "RANGVÄGEN 1 TUMBA 14730", value: (d) => 60 + wobble(d), rank: (d, n) => (d === n - 1 ? 2 : undefined) },
++    { id: "a1", address: "LJUDVÄGEN 1 TUMBA 14730", value: (d) => 12 + wobble(d), events: (d, n) => (d === n - 1 ? "Läckage" : "") },
++  ], 60, { q1: { type: "leak", confirmedDate: "2026-11-05", at: "2026-11-05T10:00:00" } });
++  assert.ok(r.codes("g1").includes("growing"), JSON.stringify(r.byId.get("g1").insights));
++  assert.ok(!r.codes("g1").includes("new_signal"), "Ett nytt hopp på en förhöjd nivå är växande, inte ny signal");
++  assert.match(r.text("g1", "growing"), /Växer: 3\d(,\d)? → 46/);
++  assert.ok(r.codes("q1").includes("quieted"));
++  assert.match(r.text("q1", "quieted"), /40 → 8.*Lagad eller avstängd\?/);
++  assert.equal(r.byId.get("q1").insights.find((i) => i.code === "quieted").tag, "Lagad?");
++  assert.ok(r.codes("s1").includes("stopped"));
++  assert.match(r.text("s1", "stopped"), /förhöjd – kontrollera kontakt eller batteri/);
++  assert.ok(r.codes("l1").includes("new_leak_code"));
++  assert.ok(r.codes("k1").includes("new_kamstrup"));
++  assert.ok(r.codes("k1").includes("kamstrup_only"), "Kamstrup föreslår men nivån har inte ändrats");
++  assert.ok(r.codes("a1").includes("new_acoustic"));
++  const c = r.result.insights.counts;
++  assert.equal(c.growing, 1); assert.equal(c.quieted, 1); assert.equal(c.stopped, 1); assert.equal(c.stoppedImportant, 1);
++  assert.equal(c.newLeakCodes, 1); assert.equal(c.newKamstrup, 1); assert.equal(c.newAcoustic, 1);
++  assert.match(r.result.insights.headline, /1 växer · 1 föll tillbaka · 1 viktiga slutade skicka/);
++  assert.deepEqual(r.result.insights.groups.kamstrup.sort(), ["a1", "k1"]);
++});
++
++test("mätarbyte: en mätare slutar och en ny börjar på samma adress", () => {
++  const r = run([
++    { id: "old", address: "BYTESVÄGEN 3 TUMBA 14730", value: (d, n) => (n - 1 - d >= 20 ? 9 + wobble(d) : null) },
++    { id: "new", address: "BYTESVÄGEN 3 TUMBA 14730", value: (d, n) => (n - 1 - d <= 18 ? 30 + wobble(d) : null) },
++    quiet("n1", "BYTESVÄGEN 5 TUMBA 14730"),
++  ], 60);
++  assert.ok(r.codes("new").includes("meter_swap"));
++  assert.match(r.text("new", "meter_swap"), /Troligen mätarbyte/);
++  assert.ok(r.codes("old").includes("meter_replaced"));
++  assert.equal(r.result.insights.swaps.length, 1);
++});
++
++test("tillfälligt ljud på hela gatan samma dag är troligen inte läcka", () => {
++  const street = [1, 3, 5, 7].map((n) => ({ id: `b${n}`, address: `GRÄVGATAN ${n} TUMBA 14730`, value: (d, len) => (len - 1 - d === 5 ? 30 : 8 + wobble(d)) }));
++  const r = run([...street, { id: "o1", address: "ANDRAGATAN 1 TUMBA 14730", value: (d, len) => (len - 1 - d === 5 ? 30 : 8 + wobble(d)) }], 40);
++  for (const n of [1, 3, 5, 7]) assert.ok(r.codes(`b${n}`).includes("street_burst"), `b${n}`);
++  assert.match(r.text("b1", "street_burst"), /4 adresser på GRÄVGATAN.*inte läcka/);
++  assert.ok(!r.codes("o1").includes("street_burst"), "En ensam topp på en annan gata räknas inte");
++});
++
++test("säsong: samma höga nivå samma tid i fjol", () => {
++  const winter = (date) => [10, 11, 0, 1].includes(date.getMonth());
++  const last = new Date("2026-12-01T06:30:00");
++  const r = run([{ id: "w1", address: "VINTERVÄGEN 1 TUMBA 14730", value: (d, n) => { const at = new Date(last.getTime() - (n - 1 - d) * DAY); return (winter(at) ? 30 : 8) + wobble(d); } }], 420);
++  assert.ok(r.codes("w1").includes("season"), JSON.stringify(r.byId.get("w1").insights));
++  assert.match(r.text("w1", "season"), /Samma tid i fjol låg nivån redan på ca 30/);
++});
++
++test("skala: stor procent från låg nivå sägs rakt ut", () => {
++  const r = run([{ id: "s5", address: "SMÅVÄGEN 1 TUMBA 14730", value: (d, n) => (n - 1 - d < 10 ? 9 : 5) + wobble(d) / 4 }], 60);
++  const m = r.byId.get("s5");
++  assert.equal(m.category, "suspect_auto");
++  assert.ok(r.codes("s5").includes("scale_small"), JSON.stringify(m.insights));
++  assert.match(r.text("s5", "scale_small"), /\+81 % låter mycket men är bara \+4 i nivå från en låg nivå \(5\)/);
++});
++
++test("insikter är rena data: samma resultat två gånger och inga kategorier ändras", () => {
++  const meters = [{ id: "c1", address: "SMYGVÄGEN 1 TUMBA 14730", value: (d, n) => 8 + 9 * (d / (n - 1)) + wobble(d) }, quiet("c3", "LUGNAVÄGEN 1 TUMBA 14730")];
++  const a = Engine.analyzeAll(files(meters, 220), {}), b = Engine.analyzeAll(files(meters, 220), {});
++  assert.deepEqual(a.meters.map((m) => [m.id, m.category, m.priority, m.insights.map((i) => i.code)]), b.meters.map((m) => [m.id, m.category, m.priority, m.insights.map((i) => i.code)]));
++  const before = a.meters.map((m) => [m.id, m.category, m.priority]);
++  Insights.build(a.meters, { latestExport: a.latestExport, placeOf: Engine.placeOf });
++  assert.deepEqual(a.meters.map((m) => [m.id, m.category, m.priority]), before);
++});
+diff --git a/tests/pooled-browser.cjs b/tests/pooled-browser.cjs
+new file mode 100644
+index 0000000..7cde26e
+--- /dev/null
++++ b/tests/pooled-browser.cjs
+@@ -0,0 +1,70 @@
++const assert=require('node:assert/strict');
++const fs=require('node:fs');
++const {chromium}=require('playwright');
++const kit=require('./browser-kit.cjs');
++const {toCsv}=require('./fixtures/synthetic-exports');
++const Evidence=require('../server/ai-evidence');
++// Samlad områdessignal i appen: en påhittad gata med en punktkälla vid nr 10–11,
++// en enskild källa på en annan gata och en jämn driftändring. Bara syntetiska data.
++const HEADER=["Serienummer","Adress","Område","Senaste avläsning","Senaste värde","Genomsnittsvärde","Maxvärde","Infokod","Aktiva händelser","Stängda händelser"];
++function exportsFor(days=40){
++  const end=new Date('2026-11-26T06:30:00'),files=[];
++  let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff;};
++  const meters=[];
++  for(let n=1;n<=24;n++)meters.push({serial:String(70000000+n),address:`PÅHITTAD GATA ${n} TUMBA 14730`,level:8+((n*7)%9),effect:(d)=>d>=days-8?Math.max(0,6-Math.abs(n-10.5)*0.9):0});
++  for(let n=1;n<=24;n++)meters.push({serial:String(71000000+n),address:`TYSTA VÄGEN ${n} TUMBA 14730`,level:10+((n*5)%7),effect:(d)=>n===7&&d>=days-7?12:0});
++  for(let n=1;n<=40;n++)meters.push({serial:String(72000000+n),address:`LUGNA ALLÉN ${n} TULLINGE 14640`,level:9+((n*3)%8),effect:()=>0});
++  const noise=meters.map(()=>Array.from({length:days},()=>Math.round((rnd()-.5)*2*0.7*10)/10));
++  for(let d=0;d<days;d++){
++    const at=new Date(end.getTime()-(days-1-d)*864e5),rows=[HEADER];
++    const stamp=`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
++    meters.forEach((m,i)=>rows.push([m.serial,m.address,'',`${stamp} 04:00`,Math.max(0,Math.round((m.level+m.effect(d)+noise[i][d])*10)/10),m.level,m.level+3,'','','']));
++    files.push({name:`Filtrerade mätare ${stamp} 06-30.csv`,text:toCsv(rows)});
++  }
++  return files;
++}
++(async()=>{
++  const server=await kit.startServer(4193),browser=await chromium.launch();
++  try{
++    for(const viewport of [{width:1440,height:1000},{width:390,height:844}]){
++      const page=await browser.newPage({viewport}),errors=[];
++      page.on('pageerror',e=>errors.push(e.message));await kit.routeExternal(page);
++      await page.goto('http://127.0.0.1:4193/');await kit.unlock(page,'Omrade');
++      await kit.importFiles(page,exportsFor());
++      await page.waitForFunction(()=>state.meters.length===88);
++      const p=await page.evaluate(()=>state.pooledSignals.findings.map(f=>({id:f.id,type:f.type,peak:f.peak.address,ids:f.ids.length,summary:f.summary})));
++      const main=p.find(f=>f.type==='main_line'||f.type==='shared_source');
++      assert.ok(main&&/PÅHITTAD GATA (8|9|10|11|12|13) /.test(main.peak),JSON.stringify(p));
++      const single=p.find(f=>f.type==='single_source');
++      assert.ok(single&&/TYSTA VÄGEN 7 /.test(single.peak),JSON.stringify(p));
++      assert.ok(!p.some(f=>/LUGNA ALLÉN/.test(f.peak)),'Ingen signal där inget hänt');
++      assert.equal(await page.evaluate(()=>state.byId.get('71000007').pooledSignal.type),'single_source');
++      if(viewport.width>760){
++        // Dagens AI-plan får gruppens topp och den enskilda källan, med skala men utan adresser.
++        const packet=await page.evaluate(()=>{const plan=LeakReviewPlan.shortlist(state.meters);return LeakAI.packet(plan.meters,{histories:state.prepared.histories,latestExport:state.latestExport},plan);});
++        const pooled=packet.cases.filter(c=>c.pooled).map(c=>c.pooled);
++        assert.ok(pooled.some(x=>['main_line','shared_source'].includes(x.type)&&x.role==='peak'),JSON.stringify(pooled));
++        assert.ok(pooled.some(x=>x.type==='single_source'&&x.role==='peak'),JSON.stringify(pooled));
++        assert.doesNotMatch(JSON.stringify(packet),/PÅHITTAD|TYSTA VÄGEN|7000|7100/);
++        const built=Evidence.build(packet);
++        assert.ok(built.cases.some(c=>c.evidence.some(e=>e.title==='Gemensam ökning'&&/servis \(SV\)/.test(e.detail))));
++      }
++      if(viewport.width>760){
++        assert.equal(await page.locator('#brief .area-signals').count(),1,'En panel för gemensamma ökningar och områdeskollen');
++        await page.locator('#brief .area-signals > summary').click();
++        assert.match(await page.locator('#brief .area-signals > summary').textContent(),/Gemensamma ökningar · \d+ · 1 enskilda \(SV\?\)/);
++        await page.locator(`.pooled-signals [data-pooled="${main.id}"]`).click();
++      }else{
++        await page.waitForSelector(`.today-card.pooled [data-pooled="${main.id}"]`);
++        await page.locator(`.today-card.pooled [data-pooled="${main.id}"]`).click();
++        await page.waitForFunction(()=>LeakField.tab==='map');
++      }
++      await page.waitForFunction(n=>state.marked.size>=n&&state.view==='map',main.ids);
++      fs.mkdirSync('test-results',{recursive:true});
++      await page.screenshot({path:`test-results/pooled-${viewport.width}.png`});
++      assert.deepEqual(errors,[]);
++      await page.close();
++    }
++    console.log('Pooled PASS: main line on a made-up street, single source with quiet neighbours, nothing on a quiet street, desktop panel and phone card mark the group on the map.');
++  }finally{await browser.close();server.close();}
++})().catch(e=>{console.error(e);process.exitCode=1;});
+diff --git a/tests/pooled-signals.test.js b/tests/pooled-signals.test.js
+new file mode 100644
+index 0000000..9393ae9
+--- /dev/null
++++ b/tests/pooled-signals.test.js
+@@ -0,0 +1,193 @@
++// Samlade områdessignaler: syntetiska Kamstrup-liknande serier, en avläsning per
++// dag, egen nivå per mätare och normal dag-till-dag-variation. Inga verkliga data.
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const P = require('../src/pooled-signals.js');
++const A = require('../src/area-signals.js');
++
++const ok = (v, m) => assert.ok(v, m || 'förväntade sant');
++
++// Deterministisk slump (mulberry32) och normalfördelning.
++function rng(seed) { return function () { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
++function gauss(r) { const u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
++
++const DAYS = 60, END = new Date(2026, 10, 14);
++const dateOf = (i) => new Date(END.getFullYear(), END.getMonth(), END.getDate() - (DAYS - 1 - i), 4, 0, 0);
++const STREETS = ['Storgatan', 'Kvarnvägen', 'Björkstigen'];
++const LAT0 = 59.205, LNG0 = 17.905, M_LAT = 1 / 111320, M_LNG = 1 / (111320 * Math.cos(LAT0 * Math.PI / 180));
++
++// 3 gator × 30 hus, 15 m mellan husen, gatorna 120 m isär.
++function network(seed, { noise = 0.8, levels = [5, 25] } = {}) {
++  const r = rng(seed), meters = [], coordinates = new Map(), places = new Map();
++  STREETS.forEach((street, s) => {
++    for (let n = 1; n <= 30; n++) {
++      const id = `${s}${String(n).padStart(2, '0')}`, address = `${street} ${n}, Tullinge`;
++      const pos = { lat: LAT0 + s * 120 * M_LAT, lng: LNG0 + n * 15 * M_LNG };
++      const level = levels[0] + r() * (levels[1] - levels[0]);
++      meters.push({ id, address, area: 'TULLINGE', district: 'Tullinge', level, noise, pos,
++        series: [], latest: { ageDays: 0 }, codes: {}, category: 'normal', label: null, excel: { E: 1 }, interference: {} });
++      coordinates.set(id, pos);
++      places.set(address, { streetKey: `${street.toLowerCase()}|tullinge`, number: n, building: `${street}-${n}` });
++    }
++  });
++  return { r, meters, coordinates, placeOf: (address) => places.get(address) || null };
++}
++function fill(net, effect = () => 0) {
++  for (const m of net.meters) {
++    m.series = [];
++    for (let i = 0; i < DAYS; i++) m.series.push({ date: dateOf(i), value: Math.max(0, m.level + m.noise * gauss(net.r) + effect(m, i)) });
++    m.excel.E = m.series[DAYS - 1].value;
++  }
++  return net;
++}
++const dist = (a, b) => Math.hypot((a.lat - b.lat) / M_LAT, (a.lng - b.lng) / M_LNG);
++const run = (net) => P.build(net.meters, { coordinates: net.coordinates, placeOf: net.placeOf });
++const runCurrent = (net) => A.build(net.meters, { coordinates: net.coordinates, placeOf: net.placeOf });
++
++test('huvudledning: punktkälla mellan Storgatan 10 och 11', () => {
++  const net = network(11);
++  const leak = { lat: LAT0, lng: LNG0 + 10.5 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 50 ? 6 * Math.exp(-dist(m.pos, leak) / 70) : 0);
++  const res = run(net), main = res.findings.filter(f => f.type === 'main_line');
++  ok(main.length >= 1, JSON.stringify(res.findings.map(f => [f.type, f.peak.address])));
++  ok(/Storgatan (9|10|11|12),/.test(main[0].peak.address), main[0].peak.address);
++  ok(main[0].startBetween.every(a => /Storgatan (8|9|10|11|12|13),/.test(a)), main[0].startBetween.join(' / '));
++  ok(Math.abs(new Date(main[0].onset) - dateOf(50).setHours(0)) <= 2 * 86400000, main[0].onset);
++  ok(main[0].gradientRho <= -0.3, String(main[0].gradientRho));
++  ok(res.findings.every(f => f.type === 'area_change' || f.ids.some(id => id.startsWith('0'))), JSON.stringify(res.findings.map(f => f.ids)));
++  ok(main[0].id === 'p1', 'Fynden får stabila id:n i ordning');
++});
++
++test('driftändring: alla mätare +3 samtidigt ger inga lokala larm', () => {
++  for (const seed of [21, 22, 23]) {
++    const res = run(fill(network(seed), (m, i) => i >= 45 ? 3 : 0));
++    ok(!res.findings.some(f => ['main_line', 'shared_source', 'single_source'].includes(f.type)), `seed ${seed}: ${JSON.stringify(res.findings.map(f => [f.type, f.peak.address]))}`);
++  }
++});
++
++test('enskild källa (SV): Björkstigen 5 +8, grannar oförändrade', () => {
++  const res = run(fill(network(31), (m, i) => m.id === '205' && i >= 52 ? 8 : 0));
++  const single = res.findings.find(f => f.type === 'single_source');
++  ok(single && single.peak.id === '205', JSON.stringify(res.findings.map(f => [f.type, f.peak.address])));
++  ok(/servisledning \(SV\)/.test(single.explanation));
++  ok(!res.findings.some(f => f.type === 'main_line'));
++});
++
++test('liten gemensam höjning: Kvarnvägen 12–16 +2,5 på nivå ~20 hittas', () => {
++  const net = network(41);
++  for (const m of net.meters) if (m.id >= '112' && m.id <= '116') m.level = 19 + (+m.id.slice(1) % 3);
++  fill(net, (m, i) => m.id >= '112' && m.id <= '116' && i >= 48 ? 2.5 : 0);
++  const res = run(net);
++  const hit = res.findings.find(f => f.type !== 'area_change' && f.ids.filter(id => id >= '112' && id <= '116').length >= 3);
++  ok(hit, JSON.stringify(res.findings.map(f => [f.type, f.ids])));
++  const current = runCurrent(net);
++  ok(Array.isArray(current), 'area-signals.js körs fortfarande parallellt');
++});
++
++test('växande läcka: Storgatan 20 markeras som växande', () => {
++  const net = network(51);
++  const leak = { lat: LAT0, lng: LNG0 + 20 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 51 ? Math.min(7, (i - 51 + 1) * 0.9) * Math.exp(-dist(m.pos, leak) / 70) : 0);
++  const res = run(net), f = res.findings.find(x => x.type === 'main_line' || x.type === 'shared_source');
++  ok(f, JSON.stringify(res.findings.map(x => [x.type, x.peak.address])));
++  ok(f && f.pattern === 'growing', f && f.pattern);
++});
++
++test('exemplet från fält: närmaste mätare går från ca 7 till 13', () => {
++  const net = network(61);
++  for (const m of net.meters) if (m.id.startsWith('1')) m.level = 6 + net.r() * 3;
++  const leak = { lat: LAT0 + 120 * M_LAT, lng: LNG0 + 8 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 49 ? 6 * Math.exp(-dist(m.pos, leak) / 60) : 0);
++  const res = run(net), f = res.findings.find(x => x.type === 'main_line');
++  ok(f, JSON.stringify(res.findings.map(x => [x.type, x.peak.address])));
++  ok(f && /Kvarnvägen (7|8|9),/.test(f.peak.address), f && f.peak.address);
++});
++
++test('läcka samtidigt som driftändring (+2 överallt) hittas, inga andra gator', () => {
++  const net = network(71);
++  const leak = { lat: LAT0 + 240 * M_LAT, lng: LNG0 + 15 * 15 * M_LNG };
++  fill(net, (m, i) => (i >= 47 ? 2 : 0) + (i >= 50 ? 5 * Math.exp(-dist(m.pos, leak) / 70) : 0));
++  const res = run(net), f = res.findings.find(x => x.type === 'main_line');
++  ok(f && /Björkstigen (13|14|15|16|17),/.test(f.peak.address), JSON.stringify(res.findings.map(x => [x.type, x.peak.address])));
++  ok(res.findings.filter(x => x.type !== 'area_change').every(x => x.ids.some(id => id.startsWith('2'))), JSON.stringify(res.findings.map(x => [x.type, x.ids.slice(0, 4)])));
++});
++
++test('läcka på högnivåmätare (nivå 30–45, närmast +4)', () => {
++  const net = network(81, { levels: [30, 45], noise: 0.9 });
++  const leak = { lat: LAT0, lng: LNG0 + 6 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 48 ? 4 * Math.exp(-dist(m.pos, leak) / 80) : 0);
++  const res = run(net), f = res.findings.find(x => x.type === 'main_line' || x.type === 'shared_source');
++  ok(f && /Storgatan [3-9],/.test(f.peak.address), JSON.stringify(res.findings.map(x => [x.type, x.peak.address])));
++});
++
++test('bara normal variation: högst ett falsklarm på 20 nät (1 800 mätare)', () => {
++  let total = 0;
++  for (let seed = 100; seed < 120; seed++) total += run(fill(network(seed))).findings.filter(f => f.type !== 'area_change').length;
++  ok(total <= 1, `falsklarm: ${total}`);
++});
++
++test('bara vardagsexporter och störspikar: inga falsklarm, läcka hittas ändå', () => {
++  const weekdaysOnly = (net) => { for (const m of net.meters) m.series = m.series.filter(p => p.date.getDay() !== 0 && p.date.getDay() !== 6); return net; };
++  let fp = 0;
++  for (let seed = 200; seed < 210; seed++) {
++    const net = network(seed);
++    fill(net, () => (net.r() < 0.02 ? 8 : 0));
++    fp += run(weekdaysOnly(net)).findings.filter(f => f.type !== 'area_change').length;
++  }
++  ok(fp <= 1, `falsklarm: ${fp}`);
++  const net = network(211);
++  const leak = { lat: LAT0 + 120 * M_LAT, lng: LNG0 + 22 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 49 ? 5 * Math.exp(-dist(m.pos, leak) / 70) : 0);
++  const res = run(weekdaysOnly(net)), f = res.findings.find(x => x.type === 'main_line');
++  ok(f && /Kvarnvägen (20|21|22|23|24),/.test(f.peak.address), JSON.stringify(res.findings.map(x => [x.type, x.peak.address])));
++});
++
++test('utan kartpunkter: samma gata och husnummer', () => {
++  const net = network(91);
++  const leak = { lat: LAT0, lng: LNG0 + 18 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 50 ? 6 * Math.exp(-dist(m.pos, leak) / 70) : 0);
++  const res = P.build(net.meters, { coordinates: new Map(), placeOf: net.placeOf });
++  const f = res.findings.find(x => x.type === 'main_line' || x.type === 'shared_source');
++  ok(f && f.basis === 'address' && /Storgatan (16|17|18|19|20),/.test(f.peak.address), JSON.stringify(res.findings.map(x => [x.type, x.basis, x.peak.address])));
++});
++
++test('kontrollgrupp längre bort är oförändrad', () => {
++  const net = network(11);
++  const leak = { lat: LAT0, lng: LNG0 + 10.5 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 50 ? 6 * Math.exp(-dist(m.pos, leak) / 70) : 0);
++  const f = run(net).findings.find(x => x.type === 'main_line');
++  ok(f && f.control && Math.abs(f.control.medianDelta) < 1, JSON.stringify(f && f.control));
++});
++
++test('LEAK-kod, ständigt flöde och kundsida räknas inte in i områden', () => {
++  const net = network(11);
++  const leak = { lat: LAT0, lng: LNG0 + 10.5 * 15 * M_LNG };
++  fill(net, (m, i) => i >= 50 ? 6 * Math.exp(-dist(m.pos, leak) / 70) : 0);
++  for (const m of net.meters) if (m.id.startsWith('0')) { m.category = 'always_flow'; m.codes = { leak: true, alwaysFlow: true }; }
++  ok(!run(net).findings.some(f => f.ids.some(id => id.startsWith('0'))));
++});
++
++test('efterhandstest mot bekräftade läckor (facit)', () => {
++  const net = network(301);
++  const leakAV = { lat: LAT0 + 120 * M_LAT, lng: LNG0 + 12 * 15 * M_LNG };
++  fill(net, (m, i) => (i >= 44 ? 5 * Math.exp(-dist(m.pos, leakAV) / 70) : 0) + (m.id === '225' && i >= 46 ? 7 : 0));
++  const iso = (i) => { const d = dateOf(i); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
++  const labels = { '112': { type: 'repaired', confirmedDate: iso(52), lineType: 'AV', mapMarks: { leak: leakAV } }, '225': { type: 'leak', confirmedDate: iso(55), lineType: 'SV' } };
++  const bt = P.backtest(net.meters, { coordinates: net.coordinates, labels, placeOf: net.placeOf });
++  const av = bt.cases.find(c => c.lineType === 'AV'), sv = bt.cases.find(c => c.lineType === 'SV');
++  ok(av.detected && av.daysBefore >= 3, JSON.stringify(av));
++  ok(av.typeMatches, JSON.stringify(av));
++  ok(sv.detected && sv.typeMatches, JSON.stringify(sv));
++});
++
++test('stor procent men liten nivåändring sägs ut i klartext', () => {
++  assert.match(P.scaleNote(10, 5), /\+50 % låter mycket men är bara \+5 i nivå/);
++  assert.match(P.scaleNote(150, 20), /Bara \+13 % men \+20 i nivå/);
++  assert.equal(P.scaleNote(20, 15), '');
++});
++
++test('enhetsfunktioner', () => {
++  ok(Math.abs(P._internals.spearman([1, 2, 3, 4], [4, 3, 2, 1]) + 1) < 1e-9);
++  ok(Math.abs(P._internals.theilSen([{ day: 1, value: 1 }, { day: 2, value: 2 }, { day: 3, value: 30 }, { day: 4, value: 4 }, { day: 5, value: 5 }]) - 1) < 1e-9);
++  ok(P.build([], {}).findings.length === 0);
++});
+diff --git a/tests/review-plan.test.js b/tests/review-plan.test.js
+index 4497b4f..676653c 100644
+--- a/tests/review-plan.test.js
++++ b/tests/review-plan.test.js
+@@ -6,7 +6,7 @@ const meter = (i, overrides = {}) => ({ id: String(i), address: `TESTVÄGEN ${i}
+   category: 'suspect_auto', priority: i % 70, latest: { ageDays: 0 }, series: [{}], codes: {},
+   field: { state: 'check', blockers: [{ key: 'repeat' }] }, ...overrides });
+ 
+-test('Daily shortlist searches the whole stock, keeps independent locations and reserves customer-side checks', () => {
++test('Daily shortlist searches the whole stock, keeps independent locations and leaves customer side and constant flow out', () => {
+   const all = Array.from({ length: 3170 }, (_, i) => meter(i, {
+     ...(i < 100 ? { address: 'SAMMA ADRESS', areaSignal: { id: 'cluster' }, priority: 100 } : {}),
+   }));
+@@ -14,13 +14,15 @@ test('Daily shortlist searches the whole stock, keeps independent locations and
+   all[3168] = meter(3168, { category: 'customer_side', codes: { burst: true }, field: null });
+   all[3167] = meter(3167, { latest: { ageDays: 10 }, priority: 1000 });
+   all[3166] = meter(3166, { label: { hidden: true }, priority: 1000 });
++  all[3165] = meter(3165, { category: 'always_flow', codes: { leak: true, alwaysFlow: true }, field: null, priority: 1000 });
+   const plan = Plan.shortlist(all);
+-  assert.equal(plan.examined, 3170); assert.equal(plan.candidates, 3168);
++  assert.equal(plan.examined, 3170); assert.equal(plan.candidates, 3166);
+   assert.equal(plan.meters.length, 24);
+   assert.equal(plan.meters[0].id, '3169');
+   assert.equal(plan.meters.filter(m => m.address === 'SAMMA ADRESS').length, 1);
+-  assert.ok(plan.meters.some(m => m.id === '3168'));
+-  assert.ok(plan.meters.every(m => !['3166','3167'].includes(m.id)));
++  assert.ok(plan.meters.every(m => !['3165','3166','3167','3168'].includes(m.id)), 'Kundsida, ständigt flöde, dolda och gamla avläsningar ingår inte');
++  // Markerar man själv en kundsidesmätare får den granskas.
++  assert.ok(Plan.shortlist([all[3168]], 'selection').meters.length === 1);
+ });
+ 
+ test('Selection has no eight-meter ceiling; an empty daily shortlist needs no AI call', () => {
+@@ -30,7 +32,7 @@ test('Selection has no eight-meter ceiling; an empty daily shortlist needs no AI
+   assert.equal(Plan.dayKey(new Date('2026-11-09T23:30:00Z')), '2026-11-10');
+ });
+ 
+-test('Current Kamstrup recommendations retain space alongside local and customer-side checks', () => {
++test('Current Kamstrup recommendations retain space alongside local checks; customer side stays out', () => {
+   const local = Array.from({length:200},(_,i)=>meter(i,{priority:90}));
+   const recommendations = Array.from({length:11},(_,i)=>meter(300+i,{priority:20,excel:{interestRank:i+1}}));
+   const contact = meter(500,{category:'customer_side',field:null,codes:{burst:true}});
+@@ -38,7 +40,7 @@ test('Current Kamstrup recommendations retain space alongside local and customer
+   assert.equal(plan.meters.length,24);assert.equal(plan.vendorSelected,8);
+   assert.ok(recommendations.slice(0,8).every(m=>plan.meters.includes(m)));
+   assert.ok(recommendations.slice(8).every(m=>!plan.meters.includes(m)));
+-  assert.ok(plan.meters.includes(contact));assert.ok(plan.meters.some(m=>local.includes(m)));
++  assert.ok(!plan.meters.includes(contact));assert.ok(plan.meters.some(m=>local.includes(m)));
+   const invalid = [
+     meter(600,{excel:{interestRank:1},latest:{ageDays:10}}),
+     meter(601,{excel:{interestRank:2},codes:{dry:true}}),
+@@ -55,6 +57,7 @@ test('Repeated area evidence includes modest rises in the daily plan without cha
+   const other=Array.from({length:60},(_,i)=>meter(i+10));
+   const plan=Plan.shortlist([...other,...quiet]);
+   assert.deepEqual(plan.meters.slice(0,3).map(m=>m.id),['1','2','3']);
++  for(const category of ['always_flow']) assert.equal(Plan.fieldCheck({...quiet[0],category}),false,category);
+   assert.ok(quiet.every(m=>m.category==='normal'&&m.field===null));
+   assert.equal(Plan.fieldCheck({...quiet[0],label:{hidden:true}}),false);
+   for(const category of ['confirmed','repaired','ignored','noise','seasonal','customer_side','stale_contact']){
+@@ -114,3 +117,44 @@ test('Worklist batch respects AI order and skips missing, hidden, repaired or un
+   const cases = order.map(id => ({caseId:id,evidenceIds:id === 'm4' ? [] : [id + ':e1']}));
+   assert.deepEqual(Plan.actionable({order,cases}, links, byId, {m2:{hidden:true}}), ['m1','m5','m6','m7','m8']);
+ });
++
++test('Ökningar som började senaste 14 dagarna går före äldre, och starka pågående ökningar får plats', () => {
++  const day = (n) => new Date(Date.UTC(2026, 10, n, 5));
++  const shift = (onsetDay) => ({ type: 'level_shift', onset: { at: day(onsetDay) } });
++  const base = { field: null, latest: { ageDays: 0, date: day(26) } };
++  const older = Array.from({ length: 30 }, (_, i) => meter(100 + i, { ...base, priority: 90, upFinding: shift(1) }));
++  const recent = [meter(1, { ...base, priority: 40, upFinding: shift(20) }), meter(2, { ...base, priority: 30, upFinding: shift(24) })];
++  const plan = Plan.shortlist([...older, ...recent]);
++  assert.deepEqual(plan.meters.slice(0, 2).map((m) => m.id), ['1', '2'], 'Nytt först, sedan efter styrka');
++  assert.equal(plan.meters.length, 24, 'Resten fylls med de starkaste pågående');
++  assert.equal(Plan.recent(recent[0]), true);
++  assert.equal(Plan.recent(older[0]), false);
++});
++
++test('Gemensamma ökningar får egna platser i dagens plan: starkaste toppen per grupp och en enskild källa (SV?)', () => {
++  const all = Array.from({ length: 400 }, (_, i) => meter(i, { priority: 100 + (i % 50) }));
++  const peak = (i, id, type, strength) => { all[i] = meter(i, { priority: 1, field: null, pooledSignal: { id, type, role: 'peak', strength, members: 5 } }); };
++  peak(390, 'p1', 'main_line', 9); peak(391, 'p2', 'shared_source', 7); peak(392, 'p3', 'main_line', 6);
++  peak(393, 'p4', 'main_line', 5.5); peak(394, 'p5', 'single_source', 6); peak(395, 'p6', 'main_line', 3);
++  all[396] = meter(396, { priority: 1, field: null, pooledSignal: { id: 'p1', type: 'main_line', role: 'member', strength: 9, members: 5 } });
++  const plan = Plan.shortlist(all);
++  const ids = new Set(plan.meters.map(m => m.id));
++  for (const id of ['390', '391', '392', '394']) assert.ok(ids.has(id), `Topp ${id} ska vara med`);
++  assert.ok(!ids.has('393'), 'Högst tre gemensamma grupper reserveras');
++  assert.ok(!ids.has('395'), 'Svag grupp (styrka under 5) får ingen reserverad plats');
++  assert.ok(!ids.has('396'), 'Övriga mätare i gruppen tar ingen plats');
++  assert.equal(plan.pooledSelected, 4);
++  assert.equal(plan.meters.length, 24);
++  assert.equal(Plan.shortlist(all, 'selection').pooledSelected, Plan.shortlist(all, 'selection').meters.filter(m => m.pooledSignal?.role === 'peak' && m.pooledSignal.strength >= 5).length);
++});
++
++test('Smygande och återkommande ökningar får två egna platser i dagens plan', () => {
++  const all = Array.from({ length: 400 }, (_, i) => meter(i, { priority: 100 + (i % 50) }));
++  const slow = (i, code) => { all[i] = meter(i, { priority: 1, field: null, insights: [{ code, group: 'leak' }] }); };
++  slow(390, 'creeping'); slow(391, 'recurring'); slow(392, 'releak');
++  const plan = Plan.shortlist(all);
++  const ids = new Set(plan.meters.map(m => m.id));
++  assert.equal(['390', '391', '392'].filter(id => ids.has(id)).length, 2);
++  assert.equal(plan.slowSelected, 2);
++  assert.equal(plan.meters.length, 24);
++});
+diff --git a/tests/smart-browser.cjs b/tests/smart-browser.cjs
+new file mode 100644
+index 0000000..c3e4fa3
+--- /dev/null
++++ b/tests/smart-browser.cjs
+@@ -0,0 +1,97 @@
++const assert=require('node:assert/strict');
++const fs=require('node:fs');
++const {chromium}=require('playwright');
++const kit=require('./browser-kit.cjs');
++const {toCsv}=require('./fixtures/synthetic-exports');
++const Evidence=require('../server/ai-evidence');
++// Smart koll i appen med påhittade gator: smygande ökning, förhöjd igen,
++// växer, föll tillbaka (lagad?), slutat skicka, mätarbyte, hela gatan samma dag,
++// ny Kamstrup-rang. Bara syntetiska data.
++const HEADER=["Serienummer","Adress","Område","Senaste avläsning","Senaste värde","Genomsnittsvärde","Maxvärde","Infokod","Aktiva händelser","Stängda händelser","Mätare av intresse"];
++const DAYS=220;
++function exportsFor(){
++  const end=new Date();end.setHours(6,30,0,0);
++  const w=d=>[0,0.4,-0.3,0.2,-0.4,0.3,0][d%7];
++  const age=d=>DAYS-1-d;
++  const meters=[
++    {serial:'73000001',address:'SMYGVÄGEN 4 TUMBA 14730',v:d=>8+9*d/(DAYS-1)+w(d)},
++    {serial:'73000002',address:'ÅTERVÄGEN 2 TUMBA 14730',v:d=>(age(d)>=70&&age(d)<78)||age(d)<6?24+w(d):8+w(d)},
++    {serial:'73000003',address:'VÄXVÄGEN 1 TUMBA 14730',v:d=>age(d)===0?46:age(d)<20?30+w(d):8+w(d)},
++    {serial:'73000004',address:'TYSTVÄGEN 1 TUMBA 14730',v:d=>age(d)<3?8+w(d):age(d)<30?40+w(d):8+w(d)},
++    {serial:'73000005',address:'TAPPVÄGEN 1 TUMBA 14730',v:d=>age(d)<4?null:60+w(d)},
++    {serial:'73000006',address:'BYTESVÄGEN 3 TUMBA 14730',v:d=>age(d)>=20?9+w(d):null},
++    {serial:'73000007',address:'BYTESVÄGEN 3 TUMBA 14730',v:d=>age(d)<=18?30+w(d):null},
++    {serial:'73000008',address:'RANGVÄGEN 1 TUMBA 14730',v:d=>60+w(d),rank:d=>age(d)===0?2:''},
++    ...[1,3,5,7].map(n=>({serial:String(73000010+n),address:`GRÄVGATAN ${n} TUMBA 14730`,v:d=>age(d)===5?30:8+w(d)})),
++    ...Array.from({length:30},(_,i)=>({serial:String(73000100+i),address:`LUGNA ALLÉN ${i+1} TULLINGE 14640`,v:d=>9+((i*3)%7)+w(d)})),
++  ];
++  const files=[];
++  for(let d=0;d<DAYS;d++){
++    const at=new Date(end.getTime()-age(d)*864e5),rows=[HEADER];
++    const stamp=`${at.getFullYear()}-${String(at.getMonth()+1).padStart(2,'0')}-${String(at.getDate()).padStart(2,'0')}`;
++    for(const m of meters){const v=m.v(d);if(v==null)continue;rows.push([m.serial,m.address,'',`${stamp} 04:00`,Math.round(v*10)/10,10,12,'','','',m.rank?m.rank(d):'']);}
++    files.push({name:`Filtrerade mätare ${stamp} 06-30.csv`,text:toCsv(rows)});
++  }
++  return files;
++}
++(async()=>{
++  const server=await kit.startServer(4194),browser=await chromium.launch();
++  const out=process.env.SMART_SHOTS||'test-results';fs.mkdirSync(out,{recursive:true});
++  try{
++    // Telefon: Sedan igår och Smart koll på Idag.
++    const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:Number(process.env.DSF||1)}),errors=[];
++    page.on('pageerror',e=>errors.push(e.message));await kit.routeExternal(page);
++    await page.goto('http://127.0.0.1:4194/');await kit.unlock(page,'Smart');
++    await kit.importFiles(page,exportsFor());
++    await page.waitForFunction(()=>state.meters.length===42&&document.querySelector('.today-digest'),null,{timeout:180000});
++    const codes=await page.evaluate(()=>Object.fromEntries(state.meters.filter(m=>m.insights.length).map(m=>[m.id,m.insights.map(i=>i.code)])));
++    const has=(id,code)=>assert.ok((codes[id]||[]).includes(code),`${id} ${code}: ${JSON.stringify(codes[id])}`);
++    has('73000001','creeping');has('73000002','recurring');has('73000003','growing');has('73000004','quieted');
++    has('73000005','stopped');has('73000007','meter_swap');has('73000006','meter_replaced');has('73000008','new_kamstrup');
++    for(const n of [1,3,5,7])has(String(73000010+n),'street_burst');
++    assert.ok(!Object.keys(codes).some(id=>id>='73000100'&&codes[id].some(c=>!['we_first'].includes(c))),'Lugna allén får inga fynd');
++    // Siffrorna i Sedan igår är listornas egna antal.
++    for(const [target,label] of [['growing','Växer'],['quieted','Föll tillbaka'],['stopped','Slutat skicka']]){
++      const tile=page.locator(`.today-digest [data-target="${target}"]`);
++      const n=await page.evaluate(t=>state.meters.filter(m=>LeakApp.inList(m,t)).length,target);
++      assert.ok(n>=1,`${label} ska ha minst en`);
++      assert.equal(await tile.locator('b').textContent(),String(n));
++      assert.match(await tile.textContent(),new RegExp(label));
++    }
++    assert.ok(await page.locator('.smart-card[data-smart="slow"]').count()===1,'Smygande & återkommande visas');
++    assert.match(await page.locator('.smart-card[data-smart="slow"]').textContent(),/SMYGVÄGEN 4|ÅTERVÄGEN 2/);
++    assert.match(await page.locator('.smart-card[data-smart="kamstrup"]').textContent(),/RANGVÄGEN 1/);
++    await page.screenshot({path:`${out}/smart-idag.png`});
++    await page.locator('.smart-card[data-smart="slow"]').scrollIntoViewIfNeeded();
++    await page.evaluate(()=>window.scrollBy(0,-120));
++    await page.screenshot({path:`${out}/smart-idag-koll.png`});
++    // Tryck på Växer: listan öppnas med samma antal.
++    await page.locator('.today-digest [data-target="growing"]').click();
++    await page.waitForFunction(()=>LeakField.tab==='list'&&state.list==='growing');
++    assert.equal(await page.locator('#rows tr.row').count(),await page.evaluate(()=>state.visible.length));
++    assert.match(await page.locator('#rows tr.row').first().textContent(),/Växer/);
++    await page.screenshot({path:`${out}/smart-lista.png`});
++    // Dagens AI-paket: Sedan igår som antal och ja/nej-flaggor, inga adresser.
++    const packet=await page.evaluate(()=>{const plan=LeakReviewPlan.shortlist(state.meters);return LeakAI.packet(plan.meters,{histories:state.prepared.histories,latestExport:state.latestExport,insights:state.insights},plan);});
++    assert.ok(packet.today&&packet.today.growing>=1&&packet.today.quieted>=1,JSON.stringify(packet.today));
++    assert.doesNotMatch(JSON.stringify(packet),/VÄGEN|GATAN|ALLÉN|7300/);
++    const built=Evidence.build(packet);
++    assert.ok(built.cases.some(c=>c.evidence.some(e=>e.title.startsWith('Smart koll'))),'Smart koll-belägg i AI-underlaget');
++    // Dator: taggar i listan och Smart koll-listor.
++    await page.setViewportSize({width:1440,height:900});
++    const desk=page,deskErrors=errors;
++    await desk.waitForFunction(()=>!document.body.classList.contains('field-mode'));
++    await desk.evaluate(()=>LeakApp.setList('all',null,'list'));
++    await desk.locator('#brief .area-signals > summary').click();
++    assert.match(await desk.locator('#brief .area-signals > summary').textContent(),/Smart koll · \d+/);
++    assert.ok(await desk.locator('#brief .smart-chip[data-list="slow"]').isVisible(),'Smart koll-knappar i panelen');
++    await desk.screenshot({path:`${out}/smart-dator-panel.png`});
++    await desk.locator('#brief .smart-chip[data-list="slow"]').click();
++    await desk.waitForFunction(()=>state.list==='slow'&&document.querySelector('#rows tr.row'));
++    assert.match(await desk.locator('#rows').textContent(),/Smygande/);
++    assert.match(await desk.locator('#brief').textContent(),/Sedan igår/);
++    await desk.screenshot({path:`${out}/smart-dator.png`});
++    assert.deepEqual(deskErrors,[]);
++    console.log('Smart PASS: creeping, again, growing, fell back, stopped, meter swap, whole street, new Kamstrup rank; tiles match lists; AI packet carries counts and flags without addresses; desktop tags.');
++  }finally{await browser.close();server.close();}
++})().catch(e=>{console.error(e);process.exitCode=1;});
+diff --git a/tests/studio-browser.cjs b/tests/studio-browser.cjs
+index a5d0478..a718d8f 100644
+--- a/tests/studio-browser.cjs
++++ b/tests/studio-browser.cjs
+@@ -19,9 +19,8 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
+     await page.screenshot({path:'test-results/studio-list-desktop.png',fullPage:true});
+     await page.locator('button[data-view="map"]').click();
+     await page.waitForFunction(()=>{
+-      const a=document.querySelector('.brief-stats [data-list="dispatch"]'),b=document.querySelector('.brief-stats [data-field-lane]');
+-      // Fältidentiteten (src/brand.css): Åk ut signalrött, Kontrollera först bläck, även i kartvyn.
+-      return a&&b&&getComputedStyle(a).backgroundColor==='rgb(232, 53, 31)'&&getComputedStyle(b).backgroundColor==='rgb(11, 26, 46)';
++      const a=document.querySelector('.brief-stats [data-list="dispatch"]'),b=document.querySelector('.brief-stats [data-list="fresh"]');
++      return a&&b&&getComputedStyle(a).backgroundColor==='rgb(232, 53, 31)'&&getComputedStyle(b).backgroundColor==='rgb(255, 176, 0)';
+     });
+     await page.locator('#rows tr.row').first().locator('[data-mark]').check();
+     const before=await page.evaluate(()=>({focus:state.focusId,marked:[...state.marked]}));
+-- 
+2.43.0
+

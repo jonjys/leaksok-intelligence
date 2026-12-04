@@ -1,0 +1,609 @@
+From 13e3e61a3cd9b32fce713ece13d7155e62af171b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 22:39:19 +0100
+Subject: [PATCH 3/5] =?UTF-8?q?Del=203/5:=20Fetare=20layout=20med=20Sedan?=
+ =?UTF-8?q?=20ig=C3=A5r,=20Smart=20koll=20och=20gemensamma=20=C3=B6kningar?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Telefon: Sedan igår med fyra stora siffror, Smart koll-kort, Störst pågående,
+LEAK-rad, tjocka konturer och hårda skuggor. Dator: en panel för gemensamma
+ökningar, Områdeskollen och Smart koll, taggar under adressen och nya listor.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RQL6KzdKNBiKzvSFWyqLPV
+---
+ index.html         | 57 ++++++++++++++++--------------
+ src/app.js         | 87 ++++++++++++++++++++++++++++++++++++++--------
+ src/brand.css      | 35 +++++++++++++++++++
+ src/field-mode.css | 79 +++++++++++++++++++++++++++++++++++++++++
+ src/field-mode.js  | 72 +++++++++++++++++++++++++++++++++++++-
+ 5 files changed, 287 insertions(+), 43 deletions(-)
+
+diff --git a/index.html b/index.html
+index d947ede..58fd276 100644
+--- a/index.html
++++ b/index.html
+@@ -7,12 +7,12 @@
+   <meta name="description" content="Jämför Kamstrup-exporter, hitta nya förändringar och planera kontroller med karta, historik och arbetslista.">
+   <meta name="theme-color" content="#0B1A2E">
+   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+-  <link rel="stylesheet" href="./src/styles.css?v=20261130-design">
+-  <link rel="stylesheet" href="./src/workspace.css?v=20261130-design">
+-  <link rel="stylesheet" href="./src/studio.css?v=20261130-design">
+-  <link rel="stylesheet" href="./src/field-console.css?v=20261130-design">
+-  <link rel="stylesheet" href="./src/brand.css?v=20261130-design">
+-  <link rel="stylesheet" href="./src/field-mode.css?v=20261130-design">
++  <link rel="stylesheet" href="./src/styles.css?v=20261202-smart1">
++  <link rel="stylesheet" href="./src/workspace.css?v=20261202-smart1">
++  <link rel="stylesheet" href="./src/studio.css?v=20261202-smart1">
++  <link rel="stylesheet" href="./src/field-console.css?v=20261202-smart1">
++  <link rel="stylesheet" href="./src/brand.css?v=20261202-smart1">
++  <link rel="stylesheet" href="./src/field-mode.css?v=20261202-smart1">
+   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
+   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+ </head>
+@@ -77,6 +77,7 @@
+           <div class="menu-panel">
+             <p class="hint">Dolda i arbetslistorna tills du väljer att visa dem.</p>
+             <label><input type="checkbox" value="customer_side"> Efter mätare</label>
++            <label><input type="checkbox" value="always_flow"> Ständigt flöde (höghus m.m.)</label>
+             <label><input type="checkbox" value="noise"> Störning / tillfällig</label>
+             <label><input type="checkbox" value="seasonal"> Säsong</label>
+             <label><input type="checkbox" value="ignored"> Ignorerade</label>
+@@ -249,27 +250,29 @@
+     </form>
+   </dialog>
+ 
+-  <script src="./src/storage.js?v=20261130-design"></script>
+-  <script src="./src/folder-import.js?v=20261130-design"></script>
+-  <script src="./src/backup.js?v=20261130-design"></script>
+-  <script src="./src/parse.js?v=20261130-design"></script>
+-  <script src="./src/history.js?v=20261130-design"></script>
+-  <script src="./src/area-signals.js?v=20261130-design"></script>
+-  <script src="./src/case-learning.js?v=20261130-design"></script>
+-  <script src="./src/engine.js?v=20261130-design"></script>
+-  <script src="./src/xlsx-writer.js?v=20261130-design"></script>
+-  <script src="./src/field-export.js?v=20261130-design"></script>
+-  <script src="./src/chart.js?v=20261130-design"></script>
+-  <script src="./src/meter-view.js?v=20261130-design"></script>
+-  <script src="./src/address-index.js?v=20261130-design"></script>
+-  <script src="./src/map.js?v=20261130-design"></script>
+-  <script src="./src/worklist.js?v=20261130-design"></script>
+-  <script src="./src/review-plan.js?v=20261130-design"></script>
+-  <script src="./src/ai-review.js?v=20261130-design"></script>
+-  <script src="./src/comparison.js?v=20261130-design"></script>
+-  <script src="./src/app.js?v=20261130-design"></script>
+-  <script src="./src/studio-motion.js?v=20261130-design"></script>
+-  <script src="./src/field-mode.js?v=20261130-design"></script>
++  <script src="./src/storage.js?v=20261202-smart1"></script>
++  <script src="./src/folder-import.js?v=20261202-smart1"></script>
++  <script src="./src/backup.js?v=20261202-smart1"></script>
++  <script src="./src/parse.js?v=20261202-smart1"></script>
++  <script src="./src/history.js?v=20261202-smart1"></script>
++  <script src="./src/area-signals.js?v=20261202-smart1"></script>
++  <script src="./src/pooled-signals.js?v=20261202-smart1"></script>
++  <script src="./src/insights.js?v=20261202-smart1"></script>
++  <script src="./src/case-learning.js?v=20261202-smart1"></script>
++  <script src="./src/engine.js?v=20261202-smart1"></script>
++  <script src="./src/xlsx-writer.js?v=20261202-smart1"></script>
++  <script src="./src/field-export.js?v=20261202-smart1"></script>
++  <script src="./src/chart.js?v=20261202-smart1"></script>
++  <script src="./src/meter-view.js?v=20261202-smart1"></script>
++  <script src="./src/address-index.js?v=20261202-smart1"></script>
++  <script src="./src/map.js?v=20261202-smart1"></script>
++  <script src="./src/worklist.js?v=20261202-smart1"></script>
++  <script src="./src/review-plan.js?v=20261202-smart1"></script>
++  <script src="./src/ai-review.js?v=20261202-smart1"></script>
++  <script src="./src/comparison.js?v=20261202-smart1"></script>
++  <script src="./src/app.js?v=20261202-smart1"></script>
++  <script src="./src/studio-motion.js?v=20261202-smart1"></script>
++  <script src="./src/field-mode.js?v=20261202-smart1"></script>
+ </body>
+ </html>
+ 
+diff --git a/src/app.js b/src/app.js
+index b7e2684..5e6068b 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -23,7 +23,15 @@
+     { key: "suspect", label: "Misstänk", test: (m) => m.category === "suspect_auto", hint: "Automatisk upptäckt" },
+     { key: "worklist", label: "Arbetslista", test: (m) => state.tripList.some((e) => e.id === m.id), hint: "Mätarna du lagt i arbetslistan, oavsett status" },
+     { key: "watch", label: "Bevaka", test: (m) => m.category === "watch", hint: "Din manuella lista" },
+-    { group: true, key: "customer_side", label: "Efter mätare", test: (m) => m.category === "customer_side" },
++    { group: true, key: "customer_side", label: "Efter mätare", test: (m) => m.category === "customer_side", hint: "LEAK/BURST: flöde efter mätaren, kundens sida" },
++    { group: true, key: "always_flow", label: "Ständigt flöde", test: (m) => m.category === "always_flow", hint: "LEAK-kod i de flesta exporter: vattnet går nästan alltid (höghus, verksamheter)", more: true },
++    // Smart koll: sedan föregående export och mönster i kurvorna (src/insights.js).
++    { group: true, key: "growing", label: "Växer sedan igår", test: (m) => hasInsight(m, "growing"), hint: "Ny topp över de senaste avläsningarna", more: true },
++    { group: true, key: "quieted", label: "Föll tillbaka", test: (m) => hasInsight(m, "quieted"), hint: "Förhöjd nivå som föll tillbaka – lagad, avstängd eller tillfällig källa?", more: true },
++    { group: true, key: "stopped", label: "Slutat skicka", test: (m) => hasInsight(m, "stopped"), hint: "Ingen ny avläsning på 2–13 dagar", more: true },
++    { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
++    { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
++    { group: true, key: "kamstrup", label: "Kamstrup säger annat", test: (m) => hasInsight(m, "kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"), hint: "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår", more: true },
+     { key: "confirmed", label: "Aktiva läckor", test: (m) => m.category === "confirmed" },
+     { key: "repaired", label: "Lagade", test: (m) => m.label?.type === "repaired" },
+     { key: "stable_high", label: "Stabilt hög", test: (m) => m.category === "stable_high", more: true },
+@@ -36,6 +44,7 @@
+     { key: "hidden", label: "Dolda", test: () => true, more: true },
+   ];
+   const LIST = Object.fromEntries(LISTS.map((l) => [l.key, l]));
++  function hasInsight(m, ...codes) { return (m.insights || []).some((i) => codes.includes(i.code)); }
+   // När började ökningen? Bara den ökning motorn godkände (upFinding) räknas:
+   // en ökning inom mätarens eget mönster eller under Kamstrups långa snitt har
+   // ingen start här. Nivåskifte: skiftdagen. Ny signal: den förhöjda
+@@ -55,7 +64,7 @@
+   }
+   const PRIMARY_LISTS = ["today", "fresh", "dispatch", "suspect", "all", "worklist"];
+ 
+-  const DEFAULT_HIDDEN = ["customer_side", "noise", "seasonal", "ignored"];
++  const DEFAULT_HIDDEN = ["customer_side", "always_flow", "noise", "seasonal", "ignored"];
+   const DECISIONS = [
+     { type: "manual_dispatch", label: "Åk ut" },
+     { type: "interesting", label: "Bevaka" },
+@@ -344,6 +353,7 @@
+   function renderImportLog(warnings, errors) {
+     els.importLogEntries.replaceChildren(...[...errors.map((e) => `Kunde inte läsa: ${e}`), ...warnings.map((w) => `Varning: ${w}`)].map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+     els.importLog.hidden = !warnings.length && !errors.length;
++    if (errors.length) els.importLog.dataset.errors = String(errors.length); else delete els.importLog.dataset.errors;
+     els.importLog.open = false;
+     els.importLogSummary.textContent = `Importlogg · ${warnings.length} varningar · ${errors.length} filer kunde inte läsas`;
+   }
+@@ -427,6 +437,8 @@
+     const result = Engine.analyzePrepared(state.prepared, state.labels, { cache: state.cache, coordinates: coords });
+     state.meters = result.meters;
+     state.areaSignals = result.areaSignals;
++    state.pooledSignals = result.pooledSignals || { findings: [] };
++    state.insights = result.insights || null;
+     state.leakCases = result.leakCases;
+     state.coordinatesKey = JSON.stringify([...coords].sort(([a], [b]) => a.localeCompare(b)));
+     state.byId = new Map(result.meters.map((m) => [m.id, m]));
+@@ -537,13 +549,13 @@
+     const exportAt = state.latestExport;
+     const ageHours = exportAt ? (Date.now() - exportAt.getTime()) / 3600000 : Infinity;
+     const time = exportAt ? `${Engine.fmtDate(exportAt, true)} ${String(exportAt.getHours()).padStart(2, "0")}:${String(exportAt.getMinutes()).padStart(2, "0")}` : "okänt";
+-    const fieldChecks = state.meters.filter(m => !hidden(m) && ReviewPlan.fieldCheck(m, state.labels)).length;
++    const freshCount = state.meters.filter((m) => inList(m, "fresh")).length;
+     els.brief.innerHTML = `
+       <div class="brief-row">
+-        <div class="brief-heading"><span class="workspace-kicker">FÄLTCENTRAL / LÄGESBILD</span><h2>${esc(LIST[state.list]?.label || "Alla mätare")}</h2><p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span title="Avlästa under senaste exportdygnet"> · ${report.fresh.toLocaleString("sv-SE")}/${report.total.toLocaleString("sv-SE")} avlästa</span></p></div>
+-        <div class="brief-stats" role="group" aria-label="Lägesbild"><button type="button" data-list="today"><b>${report.newToday.length.toLocaleString("sv-SE")}</b><span>Nya signaler</span></button>
+-          <button type="button" data-list="dispatch"><b>${report.dispatch.toLocaleString("sv-SE")}</b><span>Åk ut</span></button>
+-          <button type="button" data-field-lane="check"><b>${fieldChecks.toLocaleString("sv-SE")}</b><span>Kontrollera först</span></button></div>
++        <div class="brief-heading"><h2>${esc(LIST[state.list]?.label || "Alla mätare")}</h2><p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan igår: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
++        <div class="brief-stats" role="group" aria-label="Lägesbild"><button type="button" class="s-red" data-list="dispatch"><b>${report.dispatch.toLocaleString("sv-SE")}</b><span>Åk ut</span></button>
++          <button type="button" class="s-amber" data-list="fresh"><b>${freshCount.toLocaleString("sv-SE")}</b><span>Nytt 14 dagar</span></button>
++          <button type="button" class="s-ink" data-list="worklist"><b>${state.tripList.filter((e) => state.byId.has(e.id)).length.toLocaleString("sv-SE")}</b><span>Arbetslista</span></button></div>
+         <div class="daily-tile"><div><b>Dagens granskning</b><small id="dailyStatusLine">Från mätdata till nästa kontroll</small></div><button type="button" class="primary" id="dailyButton">Granska idag</button></div>
+       </div>`;
+     if (state.list === "dispatch") {
+@@ -559,11 +571,27 @@
+       const possible = state.visible.filter(m => m.season?.status === "possible" && m.label?.type !== "seasonal").length;
+       els.brief.insertAdjacentHTML("beforeend", `<p class="season-notice">${verified} återkommande eller manuellt markerade · ${possible} möjliga säsongsmönster i urvalet. Möjlig säsong är en jämförelse mellan varma och kalla månader. Nya avvikelser behåller sin varning.</p>`);
+     }
+-    if (state.areaSignals.length) {
+-      const top = state.areaSignals[0];
+-      const preview = top.stats ? `${Engine.fmtSigned(top.stats.medianDelta)} i nivå · ${top.stats.medianPct == null ? "referens 0" : Engine.fmtPct(top.stats.medianPct)} · ${top.buildingCount} adresser` : top.anchorAddress;
++    // En enda panel för allt som stiger tillsammans: samlade grupper
++    // (huvudledning?/gemensam källa?), enskilda källor (SV?) och Områdeskollen.
++    const pooledGroups = (state.pooledSignals?.findings || []).filter((f) => f.type !== "single_source");
++    const pooledSingles = (state.pooledSignals?.findings || []).filter((f) => f.type === "single_source").length;
++    const smartLists = state.insights ? ["growing", "quieted", "stopped", "slow", "not_leak", "kamstrup"].map((key) => [key, state.meters.filter((m) => inList(m, key)).length]).filter(([, n]) => n) : [];
++    if (pooledGroups.length || pooledSingles || state.areaSignals.length || smartLists.length) {
++      const label = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring" };
++      const topPooled = pooledGroups[0], topArea = state.areaSignals[0];
++      const areaPreview = topArea ? topArea.stats ? `${Engine.fmtSigned(topArea.stats.medianDelta)} i nivå · ${topArea.stats.medianPct == null ? "referens 0" : Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser` : topArea.anchorAddress : "";
++      const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup"].includes(k)).reduce((n, [, v]) => n + v, 0);
++      const parts = [
++        smartLists.length ? `Smart koll${smartCount ? ` · ${smartCount}` : ""}` : "",
++        pooledGroups.length || pooledSingles ? `Gemensamma ökningar · ${pooledGroups.length}${pooledSingles ? ` · ${pooledSingles} enskilda (SV?)` : ""}` : "",
++        state.areaSignals.length ? `Områdeskollen · ${state.areaSignals.length} områdessignal${state.areaSignals.length > 1 ? "er" : ""}` : "",
++      ].filter(Boolean).join(" · ");
++      const preview = topPooled ? `${label[topPooled.type]} ${topPooled.peak.address}` : areaPreview || (pooledSingles ? "Enskilda källor" : "Läckmönster och troliga förklaringar");
++      const smartHtml = smartLists.length ? `<div class="smart-chips" role="group" aria-label="Smart koll">${smartLists.map(([key, n]) => `<button type="button" class="smart-chip chip-${key}" data-list="${key}" title="${esc(LIST[key].hint || "")}"><b>${n.toLocaleString("sv-SE")}</b> ${esc(LIST[key].label)}</button>`).join("")}</div>` : "";
++      const pooledHtml = pooledGroups.length || pooledSingles ? `<div class="area-signal-list pooled-signals">${pooledGroups.slice(0, 8).map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(label[f.type])} · ${esc(f.peak.address)}</b><span class="sub">${f.risingBuildings} adresser · sedan ${esc(f.onset)} · styrka ${String(f.strength).replace(".", ",")}${f.pattern === "growing" ? " · växer" : ""}</span></div></div><p>${esc(f.summary)}</p><p>${esc(f.action)}</p><button type="button" class="secondary" data-pooled="${esc(f.id)}">Markera ${f.ids.length} och visa på kartan</button></div>`).join("")}${pooledSingles ? `<p class="small">Enskilda källor: ${pooledSingles} mätare stiger tydligt medan grannarna är oförändrade. Pekar på servis (SV), ventil eller fastighet. De är märkta "Enskild källa · SV?" i listan.</p>` : ""}</div>` : "";
+       const primary = state.areaSignals.slice(0, 5), extra = state.areaSignals.slice(5);
+-      els.brief.insertAdjacentHTML("beforeend", `<details class="area-signals"${areaOpen ? " open" : ""}><summary><span>Områdeskollen · ${state.areaSignals.length} områdessignal${state.areaSignals.length > 1 ? "er" : ""}</span><b>${esc(preview)}</b></summary><div class="area-signal-list">${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div></details>`);
++      const areaHtml = state.areaSignals.length ? `<div class="area-signal-list">${pooledHtml ? `<p class="kicker area-kicker">Områdeskollen</p>` : ""}${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div>` : "";
++      els.brief.insertAdjacentHTML("beforeend", `<details class="area-signals"${areaOpen ? " open" : ""}><summary><span>${esc(parts)}</span><b>${esc(preview)}</b></summary>${smartHtml}${pooledHtml}${areaHtml}</details>`);
+     }
+     window.LeakAI?.refreshBadge();
+   }
+@@ -604,6 +632,14 @@
+     return `${value}<span class="chg ${dir}" title="${baselineSort ? "Mot jämförelsenivå" : "Sedan föregående avläsning"} ${esc(Engine.fmtDate(c.fromDate))}: ${num(c.from)}">${Engine.fmtSigned(c.delta)} (${pct})</span><span class="sub">från ${num(c.from)} · ${esc(Engine.fmtDate(c.fromDate))}</span>`;
+   }
+ 
++  // Viktigaste Smart koll-fynden först: läckmönster, sedan troligen inte läcka,
++  // förändring sedan igår och Kamstrup. Högst två per rad.
++  const SMART_ORDER = ["leak", "not_leak", "change", "kamstrup", "scale"];
++  function smartTags(m, max = 2) {
++    return (m.insights || []).filter((i) => i.code !== "new_signal" && i.code !== "we_first")
++      .sort((a, b) => SMART_ORDER.indexOf(a.group) - SMART_ORDER.indexOf(b.group)).slice(0, max);
++  }
++
+   function rowHtml(m) {
+     const marked = state.marked.has(m.id);
+     const expanded = state.expanded.has(m.id);
+@@ -612,6 +648,7 @@
+     if (m.excel.interestRank) tags.push(`<span class="tag" title="Kamstrups mätare av intresse i exporten ${esc(Engine.fmtDate(m.excel.exportDate, true))}">Kamstrup · rang ${m.excel.interestRank}</span>`);
+     if (m.learnedLeakMatch) tags.push(`<span class="tag area-tag">Likt tidigare ${esc(m.learnedLeakMatch.lineType)}-läcka</span>`);
+     if (m.areaSignal) tags.push(`<span class="tag area-tag">Områdessignal · ${m.areaSignal.count} mätare</span>`);
++    if (m.pooledSignal) tags.push(`<span class="tag area-tag">${{ main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring", single_source: "Enskild källa · SV?" }[m.pooledSignal.type] || "Område"}${m.pooledSignal.role === "peak" && m.pooledSignal.type !== "single_source" ? " · störst här" : ""}</span>`);
+     if (m.season?.status === "possible") tags.push('<span class="tag season-tag" title="Skillnad mellan varma och kalla månader. Återkommande säsong är ännu inte verifierad; nya ökningar behåller sin varning.">Möjlig säsong</span>');
+     if (m.label?.type) tags.push(`<span class="tag manual">${esc(Engine.LABELS[m.label.type] || m.label.type)}</span>`);
+     if (m.codes.leak || m.codes.burst || m.codes.dry) tags.push(`<span class="tag code">Infokod ${esc(m.codes.infoCode)}</span>`);
+@@ -622,7 +659,7 @@
+     return `<tr data-id="${esc(m.id)}" data-category="${esc(m.category)}" style="--meter-color:${MeterView.statuses[m.category]?.color || MeterView.statuses.normal.color}" class="row${marked ? " is-marked" : ""}${state.focusId === m.id ? " is-focus" : ""}">
+       <td class="c-check"><label class="mark-hit"><input type="checkbox" data-mark ${marked ? "checked" : ""} aria-label="Markera ${esc(m.address)}"></label></td>
+       <td class="c-status"><span class="pill cat-${esc(m.category)}">${esc(field?.state === "check" ? "KONTROLLERA FÖRST" : m.status)}</span>${state.sort === "excelP" ? "" : sortMetricHtml(m)}<span class="conf">underlag ${esc(m.confidence)}</span></td>
+-      <td class="c-addr"><span class="addr-line"><button type="button" class="addr" data-act="focus">${esc(shortAddress(m))}</button>${copyButton(m)}</span><span class="sub">${esc(m.serial || m.id)} · ${esc(districtOf(m))}</span>${tags.length ? `<span class="tags">${tags.join("")}</span>` : ""}</td>
++      <td class="c-addr"><span class="addr-line"><button type="button" class="addr" data-act="focus">${esc(shortAddress(m))}</button>${copyButton(m)}</span><span class="sub">${esc(m.serial || m.id)} · ${esc(districtOf(m))}</span>${smartTags(m).length ? `<span class="smart-tags">${smartTags(m).map((i) => `<span class="tag smart-tag smart-${esc(i.group)}" title="${esc(i.text)}">${esc(i.tag)}</span>`).join("")}</span>` : ""}${tags.length ? `<span class="tags">${tags.join("")}</span>` : ""}</td>
+       <td class="c-latest">${changeHtml(m)}${state.sort === "excelP" ? excelPHtml(m, true) : ""}${field ? `<span class="field-cue">${esc(field.reason)}</span>` : ""}</td>
+       <td class="c-reason"><p class="summary">${esc(m.summary)}</p><p class="action">${esc(m.action)}</p></td>
+       <td class="c-spark" data-act="chart" title="Öppna graf">${Chart.sparkline(m, { width: state.sparkWidth || 120 })}</td>
+@@ -747,6 +784,9 @@
+     document.querySelectorAll("[data-sort]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sort === state.sort)));
+   }
+ 
++  // Listans namn i Excel-titel och filnamn, t.ex. "Åk ut".
++  function listTitle() { return LIST[state.list]?.label || "Urval"; }
++
+   function renderSelection() {
+     const menuOpen = !!els.selection.querySelector(".selection-menu[open]");
+     const total = state.visible.length;
+@@ -764,12 +804,13 @@
+       <div class="sort-shortcuts" role="group" aria-label="Sortera mätare"><button type="button" data-sort="value">Brus</button><button type="button" data-sort="change" title="Förändring sedan föregående avläsning">%</button><button type="button" data-sort="excelP" title="E/F − 1 från samma exportrad">Mot snitt (P)</button></div>
+       <div class="sel-actions">
+         ${marked ? `<button type="button" class="secondary" data-sel="move">Beslut</button>
+-        <button type="button" class="primary" data-sel="excel">Excel</button>` : ""}
++        <button type="button" class="primary" data-sel="excel">Excel</button>` : total ? `<button type="button" class="secondary excel-list" data-sel="excel-list" title="Hela listan ${esc(listTitle())} som Excel med lägesblad (${total.toLocaleString("sv-SE")} mätare)" aria-label="Excel: hela listan ${esc(listTitle())}, ${total.toLocaleString("sv-SE")} mätare">Excel</button>` : ""}
+         ${marked ? `<button type="button" class="secondary" data-sel="ai">AI-plan</button>` : ""}
+         <details class="menu selection-menu"${menuOpen ? " open" : ""}><summary aria-label="${marked ? "Fler markeringsverktyg" : "Markera mätare"}">${marked ? "⋯" : "Markera"}</summary>
+           <div class="menu-panel">
+             <button type="button" data-sel="page" ${pageCount ? "" : "disabled"}>Markera sidan (${pageCount})</button>
+             <button type="button" data-sel="all" ${total && !allMarked ? "" : "disabled"}>Markera alla ${total.toLocaleString("sv-SE")} träffar</button>
++            <button type="button" data-sel="excel-list" ${total ? "" : "disabled"}>Excel: hela listan (${total.toLocaleString("sv-SE")})</button>
+             ${marked ? `<button type="button" data-sel="worklist">Lägg i arbetslista (${marked})</button>
+             <button type="button" data-sel="hide">${state.list === "hidden" ? "Visa igen" : "Göm"} (${marked})</button>
+             <button type="button" data-sel="clear">Avmarkera</button>` : ""}
+@@ -1247,7 +1288,7 @@
+   const worklist = LeakWorklist.create({
+     dialog: $("worklistDialog"), exportDialog: $("exportDialog"),
+     getEntries: () => state.tripList, setEntries: (list) => { state.tripList = list; },
+-    getMeter: (id) => state.byId.get(id), getLabels: () => state.labels, copyButton,
++    getMeter: (id) => state.byId.get(id), getLabels: () => state.labels, getPopulation: () => state.meters, copyButton,
+     onFocus: (id, ids) => { ids.forEach((pickedId) => state.marked.add(pickedId)); setFocus(id); render(); },
+     getComment: (id) => state.labels[id]?.comment ?? state.labels[id]?.note ?? "",
+     setComment: (id, text) => { setComment(id, text); },
+@@ -1385,6 +1426,21 @@
+     }
+     if (!t.closest("#contextMenu") && !els.menu.hidden && !t.closest("[data-act='menu']") && !t.closest("#focusMenu") && !t.closest("[data-sel='move']")) closeMenu();
+     document.querySelectorAll("details.menu[open]").forEach((d) => { if (!d.contains(t)) d.open = false; });
++    const pooledButton = t.closest("[data-pooled]");
++    if (pooledButton) {
++      const finding = (state.pooledSignals?.findings || []).find((f) => f.id === pooledButton.dataset.pooled);
++      if (!finding) return;
++      finding.ids.forEach((id) => { if (state.byId.has(id)) state.marked.add(id); });
++      // Medlemmarna kan ligga under sina egna trösklar: visa dem i Alla mätare.
++      if (!finding.ids.every((id) => state.byId.has(id) && inList(state.byId.get(id), state.list))) { state.list = "all"; state.page = 1; }
++      state.focusId = state.byId.has(finding.peak.id) ? finding.peak.id : state.focusId;
++      if (state.view !== "map") { state.view = "map"; try { localStorage.setItem(VIEW_KEY, state.view); } catch { /* valfritt */ } }
++      lastMapKey = "";
++      render();
++      window.LeakField?.show("map");
++      toast(`${finding.ids.length} mätare i den gemensamma ökningen markerade. Störst vid ${finding.peak.address}.`);
++      return;
++    }
+     const areaButton = t.closest("[data-area-signal]");
+     if (areaButton) {
+       const signal = state.areaSignals.find((s) => s.id === areaButton.dataset.areaSignal);
+@@ -1561,7 +1617,8 @@
+     if (act === "clear") state.marked.clear();
+     if (act === "move") { openMenu([...state.marked], 0, 0, event.target.closest("button")); return; }
+     if (act === "worklist") { addToWorklist([...state.marked]); return; }
+-    if (act === "excel") { worklist.exportMeters([...state.marked], `${state.marked.size} markerade i listan`); return; }
++    if (act === "excel") { worklist.exportMeters([...state.marked], `${state.marked.size} markerade i listan`, { listName: listTitle() }); return; }
++    if (act === "excel-list") { worklist.exportMeters(state.visible.map((m) => m.id), `hela listan ${listTitle()} (${state.visible.length} mätare, i den ordning listan visas)`, { listName: listTitle() }); return; }
+     if (act === "hide") { setHidden([...state.marked], state.list !== "hidden"); return; }
+     if ((act === "page" || act === "all") && state.marked.size && !markOnly()) {
+       const first = state.visible.find((m) => state.marked.has(m.id));
+diff --git a/src/brand.css b/src/brand.css
+index e519e26..6a096b1 100644
+--- a/src/brand.css
++++ b/src/brand.css
+@@ -63,6 +63,9 @@ input[type="checkbox"] { accent-color: var(--ink); }
+ .brief .brief-stats button[data-list="today"] b, body.has-focus .brief .brief-stats button[data-list="today"] b { color: var(--ink); }
+ .brief .brief-stats button[data-list="dispatch"], body.has-focus .brief .brief-stats button[data-list="dispatch"] { background: var(--red); }
+ .brief .brief-stats button[data-field-lane], body.has-focus .brief .brief-stats button[data-field-lane] { background: var(--ink); }
++.brief .brief-stats button[data-list="fresh"], body.has-focus .brief .brief-stats button[data-list="fresh"] { background: var(--amber); color: #0B1A2EB3; }
++.brief .brief-stats button[data-list="fresh"] b, body.has-focus .brief .brief-stats button[data-list="fresh"] b { color: var(--ink); }
++.brief .brief-stats button[data-list="worklist"], body.has-focus .brief .brief-stats button[data-list="worklist"] { background: var(--ink); }
+ .brief .brief-stats button:hover { transform: translateY(-1px); box-shadow: 0 4px 0 #0B1A2E26; }
+ .brief .brief-stats button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+ .daily-tile { background: var(--blue); border-color: var(--blue); box-shadow: 0 2px 0 #0B1A2E26; }
+@@ -79,6 +82,8 @@ input[type="checkbox"] { accent-color: var(--ink); }
+ /* Status och import: lugn text, tydliga fel. */
+ .source-line, .import-line p { color: var(--muted); }
+ .source-line.is-error { color: #B42318; font-weight: 700; }
++/* Bort med brus på datorn: lagringsraden visas bara när något gick fel. */
++@media (min-width: 761px) { .source-line:not(.is-error) { display: none !important; } }
+ .import-log > summary { color: var(--amber-ink); background: var(--amber-soft); }
+ 
+ /* Sidofältet på datorn: samma bläck som toppen, gult för vald lista. */
+@@ -144,3 +149,33 @@ dialog .eyebrow, .eyebrow { color: var(--red); font-weight: 900; }
+ @media (prefers-reduced-motion: reduce) {
+   .brief .brief-stats button:hover { transform: none; }
+ }
++
++/* Siffran i det aktiva Åk ut-blocket ska alltid synas (field-console.css
++   färgade första knappens siffra brun, osynlig mot rött). */
++.brief .brief-stats button[data-list="dispatch"] b,
++.brief .brief-stats button[data-list="worklist"] b { color: #fff; }
++
++/* Låga skärmar med vald mätare: lägesbilden behåller sin tidigare höjd och
++   panelen för gemensamma ökningar nås genom att rulla i den, så att kartan
++   syns hel. */
++@media (min-width: 761px) and (max-height: 720px) {
++  body.has-focus .brief { max-height: 18.5vh; }
++  body.has-focus .brief .area-signals { margin-top: 4px; }
++}
++
++/* Smart koll-taggar i listan. */
++.tag.smart-tag { font-weight: 800; border: 0; }
++.tag.smart-leak { background: var(--red); color: #fff; }
++.tag.smart-not_leak { background: #E7E2D8; color: var(--ink); }
++.tag.smart-change { background: var(--amber); color: var(--ink); }
++.tag.smart-kamstrup { background: var(--blue); color: #fff; }
++.tag.smart-scale { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
++.smart-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 2px 6px; }
++.smart-chip { border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 800; font-size: 13px; padding: 6px 11px; box-shadow: 3px 3px 0 var(--ink); }
++.smart-chip b { font-weight: 900; font-size: 15px; }
++.smart-chip:hover { background: var(--amber-soft); }
++.smart-chip.chip-slow b { color: var(--red); }
++.smart-chip.chip-growing b { color: var(--amber-ink); }
++.smart-chip.chip-kamstrup b { color: var(--blue); }
++.smart-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
++.smart-tags .tag { font-size: 10.5px; padding: 2px 7px; border-radius: 5px; text-transform: uppercase; letter-spacing: .3px; }
+diff --git a/src/field-mode.css b/src/field-mode.css
+index c9b2b12..8f89256 100644
+--- a/src/field-mode.css
++++ b/src/field-mode.css
+@@ -57,6 +57,7 @@
+   .tag.t-red { background: var(--f-red); color: #fff; }
+   .tag.t-amber { background: var(--f-amber); color: var(--f-ink); }
+   .tag.t-ink { background: var(--f-ink); color: #fff; }
++  .tag.t-blue { background: var(--f-blue); color: #fff; }
+   .tag.t-white { background: #fff; color: var(--f-blue); }
+   .tag.t-ai { background: var(--f-blue); color: #fff; }
+   .today-card .ai-why { color: var(--f-ink); background: #EAF0FF; border-radius: 10px; padding: 8px 10px; }
+@@ -95,6 +96,84 @@
+   .today-actions button:disabled { opacity: .55; }
+   .today-more, .today-empty button { display: block; width: calc(100% - 28px); margin: 14px; min-height: 52px; border: 0; border-radius: 14px; background: var(--f-ink); color: #fff; font-weight: 900; font-size: 16px; }
+   .today-empty { padding: 8px 0; }
++  .today-rows { margin: 6px 14px 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 0 #0B1A2E14; }
++  .today-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "a v" "s v"; gap: 0 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #EFEAE0; padding: 12px 14px; min-height: 56px; color: var(--f-ink); }
++  .today-row:last-child { border-bottom: 0; }
++  .today-row b { grid-area: a; font-size: 15px; font-weight: 900; overflow-wrap: anywhere; }
++  .today-row span { grid-area: v; align-self: center; font-size: 20px; font-weight: 900; letter-spacing: -.5px; white-space: nowrap; }
++  .today-row small { grid-area: s; font-size: 12px; font-weight: 700; color: var(--f-mute); }
++  .today-leak { margin: 14px 14px 0; display: grid; gap: 6px; }
++  .today-leak button { min-height: 48px; border: 0; border-radius: 12px; background: #DDF3F6; color: #064E59; font-weight: 800; font-size: 14px; text-align: left; padding: 10px 14px; }
++  .today-leak button b { font-size: 18px; font-weight: 900; margin-right: 4px; }
++  .today-leak span { font-size: 12px; font-weight: 700; color: var(--f-mute); padding: 0 4px; }
++
++  /* ---- Fetare: tjocka konturer, hårda skuggor, stora siffror. ---- */
++  .today-head { padding: 16px 18px 18px; border-bottom: 6px solid var(--f-amber); }
++  .today-head h2 { font-size: 42px; letter-spacing: -1.8px; margin: 8px 0 6px; }
++  .today-digest { margin-top: 14px; }
++  .today-digest > p { margin: 0 0 6px; font-size: 12px; font-weight: 900; letter-spacing: .9px; text-transform: uppercase; color: #FFB000; }
++  .today-digest > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
++  .today-digest .dg { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 70px; padding: 8px 8px 7px;
++    border: 2px solid #ffffff40; border-radius: 12px; background: #ffffff10; color: #fff; text-align: left; font-weight: 900; }
++  .today-digest .dg b { font-size: 30px; line-height: 1; letter-spacing: -1.2px; }
++  .today-digest .dg span { font-size: 10.5px; line-height: 1.1; text-transform: uppercase; letter-spacing: .4px; color: #ffffffcc; }
++  .today-digest .dg-new b { color: #FF6A52; }
++  .today-digest .dg-grow b { color: var(--f-amber); }
++  .today-digest .dg-quiet b { color: #4BE3A0; }
++  .today-digest .dg-stop b { color: #fff; }
++  .today-digest .dg:active { transform: translate(1px, 1px); }
++
++  .today-blocks { gap: 10px; padding: 16px 14px 2px; }
++  .today-blocks .blk { border: 3px solid var(--f-ink); box-shadow: 4px 4px 0 var(--f-ink); min-height: 92px; }
++  .today-blocks .blk b { font-size: 42px; }
++  .today-blocks .blk:active, .today-card button:active, .smart-card button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--f-ink); }
++  .today-sec { padding: 22px 16px 6px; font-size: 14px; color: var(--f-ink); letter-spacing: 1px; }
++  .today-sec::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; background: var(--f-red); vertical-align: -1px; }
++
++  .today-card { border: 3px solid var(--f-ink); border-left-width: 12px; border-left-color: var(--f-red); box-shadow: 5px 5px 0 var(--f-ink); border-radius: 16px; margin: 12px 16px 14px 12px; }
++  .today-card.fresh { border-left-color: var(--f-amber); }
++  .today-card.ai { border-left-color: var(--f-blue); }
++  .today-card.area { border: 3px solid var(--f-ink); box-shadow: 5px 5px 0 var(--f-ink); }
++  .today-card h3 { font-size: 23px; letter-spacing: -.5px; text-transform: uppercase; }
++  .today-value .big { font-size: 52px; letter-spacing: -2.5px; }
++  .today-value .pct { font-size: 26px; }
++  .today-actions button { border: 2px solid var(--f-ink); background: #fff; }
++  .today-actions button.dark { background: var(--f-ink); }
++  .today-card.area .today-actions button.light { border-color: #fff; }
++  .tag.t-smart { box-shadow: inset 0 0 0 2px var(--f-ink); }
++  .tag.t-smart.s-leak { background: var(--f-red); color: #fff; box-shadow: none; }
++  .tag.t-smart.s-not_leak { background: #fff; color: var(--f-ink); }
++  .tag.t-smart.s-change { background: var(--f-amber); color: var(--f-ink); box-shadow: none; }
++  .tag.t-smart.s-kamstrup { background: var(--f-blue); color: #fff; box-shadow: none; }
++  .tag.t-smart.s-scale { background: #fff; color: var(--f-ink); }
++  .smart-line { margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; font-size: 14px; font-weight: 700; line-height: 1.35; background: #F4F1EA; color: var(--f-ink); border: 2px solid var(--f-ink); }
++  .smart-line b { display: block; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 2px; }
++  .smart-line.s-leak b { color: var(--f-red); }
++  .smart-line.s-not_leak { background: #fff; border-style: dashed; }
++  .smart-line.s-kamstrup b { color: var(--f-blue); }
++  .smart-line.s-change b { color: var(--f-amber-ink); }
++
++  .smart-card { margin: 12px 16px 14px 12px; background: #fff; border: 3px solid var(--f-ink); border-radius: 16px; box-shadow: 5px 5px 0 var(--f-ink); overflow: hidden; }
++  .smart-card header { display: flex; gap: 12px; align-items: center; padding: 12px 14px; color: #fff; background: var(--f-ink); }
++  .smart-card.s-leak header { background: var(--f-red); }
++  .smart-card.s-not_leak header { background: #E7E2D8; color: var(--f-ink); }
++  .smart-card.s-kamstrup header { background: var(--f-blue); }
++  .smart-card header > b { font-size: 44px; line-height: .9; font-weight: 900; letter-spacing: -2px; min-width: 52px; }
++  .smart-card header h3 { margin: 0; font-size: 18px; font-weight: 900; text-transform: uppercase; letter-spacing: -.2px; line-height: 1.1; }
++  .smart-card header p { margin: 3px 0 0; font-size: 12.5px; font-weight: 700; line-height: 1.3; opacity: .9; }
++  .smart-rows { display: grid; }
++  .smart-row { display: grid; gap: 2px; text-align: left; background: none; border: 0; border-top: 2px solid #EFEAE0; padding: 11px 14px; min-height: 56px; color: var(--f-ink); }
++  .smart-row b { font-size: 16px; font-weight: 900; overflow-wrap: anywhere; }
++  .smart-row small { font-size: 13px; font-weight: 700; color: var(--f-mute); line-height: 1.3; }
++  .smart-more { display: block; width: 100%; min-height: 50px; border: 0; border-top: 3px solid var(--f-ink); background: var(--f-amber); color: var(--f-ink); font-weight: 900; font-size: 15px; text-transform: uppercase; letter-spacing: .5px; }
++  .today-rows { border: 3px solid var(--f-ink); box-shadow: 5px 5px 0 var(--f-ink); margin: 6px 16px 0 12px; }
++  .today-row { border-bottom-width: 2px; }
++  .today-leak button { border: 3px solid var(--f-ink); box-shadow: 4px 4px 0 var(--f-ink); }
++  .today-more, .today-empty button { border: 3px solid var(--f-ink); box-shadow: 4px 4px 0 #0B1A2E55; text-transform: uppercase; letter-spacing: .5px; }
++  .today-ai { border: 3px solid var(--f-ink); box-shadow: 5px 5px 0 var(--f-ink); }
++  .field-nav button span { font-size: 22px; }
++  .field-nav button[aria-pressed="true"] { position: relative; }
++  .field-nav button[aria-pressed="true"]::after { content: ""; position: absolute; left: 28%; right: 28%; top: 0; height: 4px; border-radius: 0 0 4px 4px; background: #FFB000; }
+ 
+   body.field-mode .field-nav { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 900; background: var(--f-ink); padding: 8px 6px calc(10px + env(safe-area-inset-bottom)); }
+   .field-nav button { background: none; border: 0; color: #fff; font-weight: 900; font-size: 12px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+diff --git a/src/field-mode.js b/src/field-mode.js
+index 12a0967..9ccf86d 100644
+--- a/src/field-mode.js
++++ b/src/field-mode.js
+@@ -5,6 +5,7 @@
+ (function (root) {
+   const phone = root.matchMedia("(max-width: 760px)");
+   const MAX_CARDS = 8;
++  const POOLED_MIN_STRENGTH = 5; // svagare gemensamma ökningar visas i listan, inte som kort
+   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+   const num = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString("sv-SE", { maximumFractionDigits: d }) : "–");
+   const short = (m) => String(m.address || m.id).replace(/\s+\d{3}\s?\d{2}$/, "");
+@@ -140,6 +141,41 @@
+     return `<svg class="today-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${line(before, "#C9C1B4", 3)}${line(after, color, 4)}<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="5" fill="${color}"/></svg>`;
+   }
+ 
++  // Smart koll (src/insights.js): viktigaste fyndet per mätare.
++  const SMART_ORDER = ["leak", "not_leak", "change", "kamstrup", "scale"];
++  const SMART_KICKER = { leak: "Läckmönster", not_leak: "Troligen inte läcka?", change: "Sedan igår", kamstrup: "Kamstrup", scale: "Skala" };
++  const topSmart = (m) => (m.insights || []).filter((i) => !["new_signal", "we_first"].includes(i.code))
++    .sort((a, b) => SMART_ORDER.indexOf(a.group) - SMART_ORDER.indexOf(b.group))[0] || null;
++
++  // Sedan igår: fyra stora siffror överst. Varje siffra öppnar sin lista.
++  // Siffrorna är listornas egna antal, så ett tryck visar exakt lika många.
++  function digestHtml(s, a) {
++    if (!s.insights) return "";
++    const count = (key) => s.meters.filter((m) => a.inList(m, key)).length;
++    const tile = (target, label, cls) => `<button type="button" class="dg ${cls}" data-f="list" data-target="${target}"><b>${num(count(target))}</b><span>${label}</span></button>`;
++    return `<div class="today-digest" role="group" aria-label="Sedan igår"><p>Sedan igår</p><div>
++      ${tile("today", "Nya", "dg-new")}${tile("growing", "Växer", "dg-grow")}${tile("quieted", "Föll tillbaka", "dg-quiet")}${tile("stopped", "Slutat skicka", "dg-stop")}
++    </div></div>`;
++  }
++
++  // Smart koll: grupper med de tre viktigaste mätarna och en knapp till listan.
++  const SMART_GROUPS = [
++    ["slow", "Smygande & återkommande", "Växer långsamt, kommer och går, eller igen efter lagning.", "s-leak", (m) => (m.insights || []).find((i) => ["creeping", "recurring", "releak"].includes(i.code))],
++    ["not_leak", "Troligen inte läcka?", "Åk ut och Misstänk med en annan trolig förklaring. Kontrollera den först.", "s-not_leak", (m) => (m.insights || []).find((i) => i.group === "not_leak")],
++    ["kamstrup", "Kamstrup säger annat", "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår.", "s-kamstrup", (m) => (m.insights || []).find((i) => ["kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"].includes(i.code))],
++  ];
++  function smartHtml(s, a) {
++    const cards = SMART_GROUPS.map(([target, title, hint, cls, pick]) => {
++      const all = s.meters.filter((m) => a.inList(m, target)).sort((x, y) => y.priority - x.priority);
++      if (!all.length) return "";
++      const rows = all.slice(0, 3).map((m) => { const i = pick(m); return `<button type="button" class="smart-row" data-meter="${esc(m.id)}" data-f="map"><b>${esc(short(m))}</b><small>${esc(i ? `${i.tag} · ${clip(i.text, 90)}` : clip(m.summary, 90))}</small></button>`; }).join("");
++      return `<article class="smart-card ${cls}" data-smart="${target}"><header><b>${num(all.length)}</b><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div></header>
++        <div class="smart-rows">${rows}</div>
++        ${all.length > 3 ? `<button type="button" class="smart-more" data-f="list" data-target="${target}">Visa alla ${num(all.length)}</button>` : ""}</article>`;
++    }).join("");
++    return cards ? `<p class="today-sec">Smart koll</p>${cards}` : "";
++  }
++
+   function meterCard(m, kind, ai = null) {
+     const a = app();
+     const onset = a.onsetOf(m);
+@@ -152,6 +188,9 @@
+       : kind === "fresh" ? `<span class="tag t-amber">Nytt${onset ? ` · ${esc(dayFmt.format(onset))}` : ""}</span>`
+       : `<span class="tag t-ink">${esc(root.LeakMeterView?.statuses?.[m.category]?.label || "Granskas")}</span>`);
+     if (m.codes?.leak) tags.push(`<span class="tag t-ink">LEAK-kod</span>`);
++    if (m.pooledSignal) tags.push(`<span class="tag t-blue">${esc(POOLED_LABEL[m.pooledSignal.type] || "Område")}</span>`);
++    const smart = topSmart(m);
++    if (smart) tags.push(`<span class="tag t-smart s-${esc(smart.group)}">${esc(smart.tag)}</span>`);
+     const why = ai?.nextCheck
+       ? `<p class="why ai-why"><b>${ai.traceable ? "Börja här" : "Verifiera först"}:</b> ${esc(clip(ai.nextCheck, 160))}</p>${ai.traceable ? "" : `<p class="why ai-note">AI angav inga spårbara belägg. Jämför med kurvan innan du agerar.</p>`}`
+       : `<p class="why">${esc(clip(m.summary, 150))}</p>`;
+@@ -162,6 +201,7 @@
+       <div class="today-value"><div class="big">${num(value, 1)}${Number.isFinite(from) ? ` <span>från ${num(from, 1)}</span>` : ""}</div>${Number.isFinite(pct) ? `<div class="pct">${pct >= 0 ? "+" : "−"}${num(Math.abs(pct))} %</div>` : ""}</div>
+       ${spark(m, onset, color)}
+       ${why}
++      ${smart ? `<p class="smart-line s-${esc(smart.group)}"><b>${esc(SMART_KICKER[smart.group] || "Smart koll")}</b> ${esc(clip(smart.text, 170))}</p>` : ""}
+       <div class="today-actions"><button type="button" data-f="nav" class="dark">Kör hit</button><button type="button" data-f="add"${inList ? " disabled" : ""}>${inList ? "I listan" : "+ Lista"}</button><button type="button" data-f="chart">Graf</button><button type="button" data-f="map">Karta</button></div>
+     </article>`;
+   }
+@@ -176,6 +216,19 @@
+     </article>`;
+   }
+ 
++  // Gemensam ökning från den samlade områdesanalysen: typ, styrka, start och var
++  // man börjar lyssna. Huvudledning? betyder att höjningen avtar utåt från en punkt.
++  const POOLED_LABEL = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring", single_source: "Enskild källa · SV?" };
++  function pooledCard(f) {
++    return `<article class="today-card area pooled" data-pooled-card="${esc(f.id)}">
++      <div class="today-tags"><span class="tag t-white">${esc(POOLED_LABEL[f.type] || "Område")}</span><span class="tag t-ink">${num(f.risingBuildings)} adresser · ${f.pattern === "growing" ? "växer" : "steg"}</span></div>
++      <h3>${esc(short({ address: f.peak.address }))}</h3>
++      <p class="why">${esc(clip(f.summary, 260))}</p>
++      <p class="why strong">${esc(clip(f.action, 180))}</p>
++      <div class="today-actions"><button type="button" data-f="area" data-pooled="${esc(f.id)}" class="light">Visa på karta</button></div>
++    </article>`;
++  }
++
+   // AI-panelen: vad Claude har räknat fram för den här exporten, eller vad som
+   // behövs för att det ska ske automatiskt. Döljs helt när servern saknar AI.
+   function aiPanel(s) {
+@@ -242,7 +295,9 @@
+     const dispatch = s.meters.filter((m) => m.category === "dispatch" && usable(m)).sort((x, y) => y.priority - x.priority);
+     const fresh = s.meters.filter((m) => m.category === "suspect_auto" && a.isFresh(m) && usable(m)).sort((x, y) => y.priority - x.priority);
+     const freshCount = s.meters.filter((m) => a.inList(m, "fresh")).length; // samma som listan Nytt 14 dagar
+-    const areas = (s.areaSignals || []).filter((g) => !g.broad);
++    const pooledGroups = (s.pooledSignals?.findings || []).filter((f) => ["main_line", "shared_source"].includes(f.type) && f.strength >= POOLED_MIN_STRENGTH);
++    // Den samlade analysen ersätter de äldre områdeskorten när den har något att visa.
++    const areas = pooledGroups.length ? [] : (s.areaSignals || []).filter((g) => !g.broad);
+     const { html: aiHtml, ranks } = aiPanel(s);
+ 
+     // AI-ordningen först när en aktuell plan finns, sedan regelmotorns kort.
+@@ -252,6 +307,7 @@
+     const cards = [
+       ...ranked.map(({ m, r }) => ({ id: m.id, html: meterCard(m, kindOf(m), r), from: m.category === "dispatch" ? "dispatch" : "fresh" })),
+       ...dispatch.filter((m) => !seen.has(m.id)).map((m) => ({ id: m.id, html: meterCard(m, "dispatch"), from: "dispatch" })),
++      ...pooledGroups.slice(0, 3).map((f) => ({ id: `pooled:${f.id}`, html: pooledCard(f), from: "area" })),
+       ...areas.slice(0, 3).map((g) => ({ id: `area:${g.id}`, html: areaCard(g), from: "area" })),
+       ...fresh.filter((m) => !seen.has(m.id)).map((m) => ({ id: m.id, html: meterCard(m, "fresh"), from: "fresh" })),
+     ];
+@@ -265,10 +321,21 @@
+     const warn = s.storageError ? `<div class="today-warn"><b>Historiken kunde inte sparas på telefonen.</b> Den finns kvar tills du stänger appen. Spara en säkerhetskopia under Mer.</div>`
+       : ageHours > 30 ? `<div class="today-warn"><b>Exporten är från ${esc(stamp)}.</b> Importera dagens fil för att se nya signaler.</div>` : "";
+     const meterCards = shown.filter((c) => c.from !== "area").length;
++    // Störst pågående: starka ökningar som började för mer än 14 dagar sedan.
++    // De försvinner annars ur Nytt men kan vara samma läckor som Kamstrup listar.
++    const ongoing = s.meters.filter((m) => m.category === "suspect_auto" && usable(m) && !a.isFresh(m) && !shownIds.has(m.id) && m.upFinding)
++      .sort((x, y) => y.priority - x.priority).slice(0, 5);
++    const sinceOf = (m) => { const f = m.upFinding; const at = f?.onset?.at || f?.ref?.to || f?.now?.from; return at instanceof Date ? `sedan ${dayFmt.format(at)}` : ""; };
++    const ongoingHtml = ongoing.length ? `<p class="today-sec">Störst pågående</p><div class="today-rows">${ongoing.map((m) => `<button type="button" class="today-row" data-meter="${esc(m.id)}" data-f="map"><b>${esc(short(m))}</b><span>${num(m.finding?.ref?.level, 0)} → ${num(m.latest?.value, 0)}</span><small>${esc(sinceOf(m))}</small></button>`).join("")}</div>` : "";
++    // Nya LEAK-koder: flöde efter mätaren, alltså kundsidan. En rad, ingen läcksökning.
++    const newLeak = s.meters.filter((m) => m.codes?.leakNew && m.category === "customer_side" && usable(m)).length;
++    const alwaysFlow = s.meters.filter((m) => m.category === "always_flow").length;
++    const leakHtml = newLeak || alwaysFlow ? `<div class="today-leak"><button type="button" data-f="list" data-target="customer_side"><b>${num(newLeak)}</b> nya LEAK-koder · efter mätaren, kundkontakt</button>${alwaysFlow ? `<span>${num(alwaysFlow)} mätare med ständigt flöde (höghus m.m.) visas inte</span>` : ""}</div>` : "";
+     el.innerHTML = `<div class="today-head">
+         <p class="kicker">Export ${esc(stamp)}</p>
+         <h2>${meterCards ? `${meterCards} att lyssna på idag` : "Inget nytt att lyssna på"}</h2>
+         <p>${num(s.meters.length)} mätare kollade · ${num(newToday)} nya signaler i dag</p>
++        ${digestHtml(s, a)}
+       </div>
+       ${warn}
+       <div class="today-blocks">
+@@ -278,6 +345,9 @@
+       </div>
+       ${aiHtml}
+       ${shown.length ? `<p class="today-sec">Börja här</p>${shown.map((c) => c.html).join("")}` : `<p class="today-sec">Inga Åk ut eller nya ökningar de senaste 14 dagarna.</p>`}
++      ${smartHtml(s, a)}
++      ${ongoingHtml}
++      ${leakHtml}
+       ${dispatchLeft ? `<button type="button" class="today-more" data-f="list" data-target="dispatch">Visa alla ${num(dispatch.length)} i Åk ut</button>` : ""}
+       ${freshLeft ? `<button type="button" class="today-more" data-f="list" data-target="fresh">Visa alla ${num(freshCount)} i Nytt 14 dagar</button>` : ""}`;
+   }
+-- 
+2.43.0
+

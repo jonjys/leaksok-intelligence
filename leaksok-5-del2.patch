@@ -1,0 +1,563 @@
+From 85c65c6818d59147283d43cb615abaf34b3b9f2d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 22:39:19 +0100
+Subject: [PATCH 2/5] =?UTF-8?q?Del=202/5:=20Motor,=20AI-plan=20och=20serve?=
+ =?UTF-8?q?r=20anv=C3=A4nder=20LEAK-koder,=20grupper=20och=20Smart=20koll?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+LEAK = flöde efter mätaren; LEAK i de flesta exporter blir Ständigt flöde
+(höghus). AI-planen gäller ledningsnätet, reserverar platser för starkaste
+gemensamma grupper, enskild källa (SV?) och smygande/återkommande. Servern
+räknar om Smart koll ur avläsningarna och tar emot ja/nej-flaggor och
+Sedan igår-antal. Prompt daily-plan-3.5.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RQL6KzdKNBiKzvSFWyqLPV
+---
+ server/ai-evidence.js | 55 +++++++++++++++++++++++++++++++++++----
+ src/ai-review.js      | 19 ++++++++++++--
+ src/area-signals.js   |  2 +-
+ src/engine.js         | 60 ++++++++++++++++++++++++++++++++++++++-----
+ src/history.js        | 24 +++++++++++++++++
+ src/meter-view.js     |  1 +
+ src/review-plan.js    | 60 +++++++++++++++++++++++++++++++++----------
+ 7 files changed, 194 insertions(+), 27 deletions(-)
+
+diff --git a/server/ai-evidence.js b/server/ai-evidence.js
+index 3cf9e06..2feb749 100644
+--- a/server/ai-evidence.js
++++ b/server/ai-evidence.js
+@@ -3,10 +3,11 @@
+ const { createHash } = require('node:crypto');
+ const History = require('../src/history');
+ const Engine = require('../src/engine');
++const Insights = require('../src/insights');
+ const { MAX_CASES, MAX_RELATIONS } = require('../src/review-plan');
+ const VERSION = 'leaksok-evidence-2.0';
+ const PLAN_VERSION = 'leaksok-plan-3.1';
+-const PLAN_PROMPT_VERSION = 'daily-plan-3.2';
++const PLAN_PROMPT_VERSION = 'daily-plan-3.5';
+ const DAY = 86400000;
+ const MAX_REFERENCES = 60;
+ const decisions = ['none','manual_dispatch','interesting','customer_contact','leak','repaired','seasonal','known_noise','new_install','reset_baseline','ignored','district_heating','large_building','pump','false_alarm'];
+@@ -24,7 +25,7 @@ const value = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <=
+ const only = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every(k => keys.includes(k));
+ const fail = () => { throw Error('Ogiltigt kontrollunderlag. Endast strukturerade mätuppgifter utan identiteter accepteras.'); };
+ function validateCase(c, i, exportDate, limit, previousPlan = null) {
+-  if (!only(c, ['caseId','readings','totalReadingDays','codes','minimumFlow','vendor','decision','incidents','areaGroup','importQuality','interference',...(previousPlan?['previous']:[])]) || c.caseId !== `m${i+1}`) fail();
++  if (!only(c, ['caseId','readings','totalReadingDays','codes','minimumFlow','vendor','decision','incidents','areaGroup','pooled','context','importQuality','interference',...(previousPlan?['previous']:[])]) || c.caseId !== `m${i+1}`) fail();
+   if (!Array.isArray(c.readings) || c.readings.length < 1 || c.readings.length > 1460 || !count(c.totalReadingDays) || c.totalReadingDays < c.readings.length) fail();
+   let prev = '';
+   const readings = c.readings.map(p => {
+@@ -66,6 +67,23 @@ function validateCase(c, i, exportDate, limit, previousPlan = null) {
+       areaGroup.trend={...t};
+     }
+   }
++  // Samlad områdesanalys i appen: typ, roll och skala. Inga adresser eller avstånd.
++  let pooled=null;
++  if (c.pooled !== undefined && c.pooled !== null) {
++    const p=c.pooled, level=v=>v===null||(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1000000);
++    if (!only(p,['key','type','role','members','strength','levelDelta','baseLevel']) || !/^p[1-9][0-9]?$/.test(p.key) || +p.key.slice(1) > limit
++      || !['main_line','shared_source','single_source','area_change'].includes(p.type) || !['peak','member'].includes(p.role)
++      || !count(p.members) || p.members < 1 || p.members > 500 || !level(p.strength) || !level(p.levelDelta) || !(p.baseLevel===null||value(p.baseLevel))) fail();
++    pooled={key:p.key,type:p.type,role:p.role,members:p.members,strength:p.strength,levelDelta:p.levelDelta,baseLevel:p.baseLevel};
++  }
++  // Det appen ser över hela arbetsytan eller mellan exporterna och som servern
++  // inte kan räkna fram ur ett enskilt falls avläsningar. Endast ja/nej.
++  const CONTEXT=['newLeakCode','newKamstrup','newAcoustic','meterSwap','streetBurst'];
++  let context=null;
++  if (c.context !== undefined && c.context !== null) {
++    if (!only(c.context,CONTEXT) || !Object.values(c.context).every(v => typeof v === 'boolean')) fail();
++    context=Object.fromEntries(CONTEXT.filter(k => c.context[k] === true).map(k => [k,true]));
++  }
+   if (!only(c.importQuality,['exportRows','reexports','missingValues','undated','conflicts'])) fail();
+   for (const k of ['exportRows','reexports','missingValues','undated','conflicts']) if (!count(c.importQuality[k])) fail();
+   if(!only(c.interference,['districtHeating','largeSubstation'])||typeof c.interference.districtHeating!=='boolean'||typeof c.interference.largeSubstation!=='boolean')fail();
+@@ -79,7 +97,7 @@ function validateCase(c, i, exportDate, limit, previousPlan = null) {
+       || (p.decisionDate !== null && (!validDate(p.decisionDate) || p.decisionDate < previousPlan.day))) fail();
+     previous={rank:p.rank,decisionSince:p.decisionSince,decisionDate:p.decisionDate};
+   }
+-  return {caseId:c.caseId,readings,totalReadingDays:c.totalReadingDays,codes,minimumFlow,vendor:{...c.vendor},decision:{...d},incidents,areaGroup,importQuality:{...c.importQuality},interference:{...c.interference},
++  return {caseId:c.caseId,readings,totalReadingDays:c.totalReadingDays,codes,minimumFlow,vendor:{...c.vendor},decision:{...d},incidents,areaGroup,...(pooled?{pooled}:{}),...(context?{context}:{}),importQuality:{...c.importQuality},interference:{...c.interference},
+     ...(previousPlan?{previous}:{})};
+ }
+ const digest=({previous,...history})=>createHash('sha256').update(JSON.stringify(history)).digest('hex');
+@@ -113,6 +131,25 @@ function buildCase(c, exportDate, compact = false, previousPlan = null) {
+   add('Importkvalitet',`${c.importQuality.exportRows} exportrader; ${c.importQuality.reexports} återexporteringar, ${c.importQuality.missingValues} saknade värden, ${c.importQuality.undated} utan giltigt datum och ${c.importQuality.conflicts} värdekonflikter.`,'importörens kvalitetsräknare; råa exportrader skickas inte');
+   if(c.interference.districtHeating||c.interference.largeSubstation)add('Störmiljö',`${c.interference.districtHeating?'Fjärrvärmestörning markerad i lokal analys. ':''}${c.interference.largeSubstation?'Större undercentral/störmiljö markerad.':''}`,'störflagga från den lokala analysen; adressen skickas inte');
+   if(c.areaGroup) add('Gemensam områdessignal',`${c.areaGroup.key}: ${c.areaGroup.addresses} separata adresser och ${c.areaGroup.meters} mätare, gruppering via ${c.areaGroup.basis}. Adresspunkter är inte ledningstopologi. Kontrollera spolning/driftändringar innan fältutryckning.`,'rapporterat av appens områdesanalys, inte omräknad geometri på servern');
++  if(c.pooled){const p=c.pooled,kind={main_line:'Huvudledning? Höjningen är störst vid en punkt och avtar utåt',shared_source:'Gemensam källa? Flera närliggande hus stiger samtidigt utan tydlig topp',single_source:'Enskild källa, servis (SV)? Bara denna mätare stiger, grannarna är tysta',area_change:'Jämn höjning i hela gruppen, liknar driftändring (tryck, pump, spolning)'}[p.type];
++    const pct=p.baseLevel>0&&p.levelDelta!=null?p.levelDelta/p.baseLevel:null;
++    const scale=p.levelDelta==null?'':pct!=null&&pct>=0.4&&Math.abs(p.levelDelta)<6?` +${Math.round(pct*100)} % låter mycket men är bara ${Engine.fmtSigned(p.levelDelta)} i nivå från en låg nivå (${p.baseLevel}).`:pct!=null&&pct<0.4&&Math.abs(p.levelDelta)>=6?` Bara ${Engine.fmtPct(pct)} men ${Engine.fmtSigned(p.levelDelta)} i nivå från en hög nivå (${p.baseLevel}).`:` ${Engine.fmtSigned(p.levelDelta)} i nivå${pct!=null?` (${Engine.fmtPct(pct)})`:''} efter att gemensam drift samma dag dragits bort.`;
++    add('Gemensam ökning',`${p.key}: ${kind}. ${p.members} mätare i gruppen; denna mätare är ${p.role==='peak'?'störst i gruppen':'en av de övriga'}. Styrka ${p.strength} (sammanvägd avvikelse, inte sannolikhet).${scale}`,'rapporterat av appens samlade områdesanalys; adresser och avstånd skickas inte');}
++  // Smart koll: samma regler som i appen, omräknade här ur fallets avläsningar.
++  const SMART_TITLE={creeping:'Smart koll: smygande ökning',recurring:'Smart koll: kommer och går',releak:'Smart koll: igen efter lagning',growing:'Smart koll: växer',quieted:'Smart koll: föll tillbaka',
++    scale_small:'Smart koll: stor procent, liten nivå',scale_big:'Smart koll: liten procent, stor nivå',pump_like:'Smart koll: troligen inte läcka (pumpmönster)',season:'Smart koll: troligen inte läcka (säsong)',
++    interference:'Smart koll: troligen inte läcka (störmiljö)',dry:'Smart koll: troligen inte läcka (DRY)',kamstrup_agree:'Smart koll: Kamstrup håller med',kamstrup_only:'Smart koll: bara Kamstrup',
++    acoustic_only:'Smart koll: bara ljudhändelse',we_first:'Smart koll: före Kamstrup',closed_again:'Smart koll: hänt förut enligt Kamstrup'};
++  const smart=Insights.forMeter(r,{latestExport:day(exportDate)}).filter(i=>SMART_TITLE[i.code]);
++  const order=['leak','change','not_leak','kamstrup','scale'];
++  smart.sort((a,b)=>order.indexOf(a.group)-order.indexOf(b.group));
++  for(const i of smart.slice(0,compact?4:8))add(SMART_TITLE[i.code],i.text,'beräknat från fallets avläsningar med appens Smart koll-regler');
++  const CONTEXT_TEXT={newLeakCode:['Smart koll: ny LEAK-kod','Ny LEAK-kod i senaste exporten: flöde utan uppehåll efter mätaren (kundsidan).'],
++    newKamstrup:['Smart koll: ny hos Kamstrup','Kamstrup listar mätaren som ny av intresse i senaste exporten.'],
++    newAcoustic:['Smart koll: ny ljudhändelse','Ny ljudhändelse Läckage från Kamstrup i senaste exporten.'],
++    meterSwap:['Smart koll: troligen inte läcka (mätarbyte)','På samma adress slutade en annan mätare skicka ungefär när denna började. Troligen mätarbyte; nivån kan inte jämföras med den gamla mätaren.'],
++    streetBurst:['Smart koll: troligen inte läcka (hela gatan)','Tillfällig topp samma dag på flera adresser på gatan som gick tillbaka direkt – troligen arbete, spolning eller trafik.']};
++  for(const k of Object.keys(c.context||{}))add(CONTEXT_TEXT[k][0],CONTEXT_TEXT[k][1],'rapporterat av appen från hela arbetsytan eller föregående export');
+   if(c.areaGroup?.trend){const t=c.areaGroup.trend;add('Samstämmig nivåökning',`Median av mätarnas förändringar mot egna referenser: ${Engine.fmtSigned(t.medianDelta)} i nivå, ${t.medianPct==null?'ingen procent från noll':Engine.fmtPct(t.medianPct)}. ${t.simultaneousDays} gemensamma förhöjda avläsningsdagar; medianandel förhöjda observationer ${Math.round(t.support*100)} %. ${t.risingAddresses} av ${t.nearbyAddresses} närliggande adresser ingår. ${t.broad?'Bred ökning i urvalet: kontrollera drift och säsong först.':'Lokal gemensam påverkan behöver kontrolleras.'} Procent avser avläsningsvärden, inte ljudenergi eller läcksannolikhet.`,'rapporterat av appens områdesanalys; områden, adresser och koordinater skickas inte');}
+   if(r.season)add('Säsongsunderlag',`${{verified:'Återkommande årstidsmönster',possible:'Möjligt årstidsmönster',none:'Inget belagt årstidsmönster'}[r.season.status]}. ${r.season.months} observerade månader; vintermedian ${r.season.cold??'saknas'}, sommarmedian ${r.season.warm??'saknas'}, förväntad nivå ${r.season.expected??'saknas'}. Detta bevisar inte värmepanna eller pump.`);
+   if(r.season?.sameTimeLastYear&&r.latest){const y=r.season.sameTimeLastYear;add('Samma period föregående år',`${key(y.from)}–${key(y.to)}: median ${y.level}, ${y.n} avläsningsdagar. Senaste värde ${r.latest.value}; ${y.level>0?Engine.fmtPct(r.latest.value/y.level-1):'ingen procent från noll'}. Historiska observationer är inte fullständig kontinuitet.`);}
+@@ -158,7 +195,7 @@ function buildCase(c, exportDate, compact = false, previousPlan = null) {
+ function build(body) {
+   const compact=body?.version===3, limit=compact?MAX_CASES:8;
+   const daily=compact&&body.mode==='daily';
+-  const fields=['version','mode','exportDate','cases','relations',...(compact?['examined','candidates']:[]),...(daily?['previousPlan']:[])];
++  const fields=['version','mode','exportDate','cases','relations',...(compact?['examined','candidates']:[]),...(daily?['previousPlan','today']:[])];
+   if(!only(body,fields)||![2,3].includes(body.version)||!(compact?['daily','selection']:['meter','triage']).includes(body.mode)
+       ||!validDate(body.exportDate)||!Array.isArray(body.cases)||body.cases.length<1||body.cases.length>limit||(body.mode==='meter'&&body.cases.length!==1))fail();
+   if(compact&&(!count(body.examined)||!count(body.candidates)||body.cases.length>body.candidates||body.candidates>body.examined))fail();
+@@ -168,6 +205,13 @@ function build(body) {
+     if(!only(p,['day','selected'])||!validDate(p.day)||!Number.isInteger(p.selected)||p.selected<0||p.selected>MAX_CASES)fail();
+     previousPlan={day:p.day,selected:p.selected};
+   }
++  // Sedan igår för hela arbetsytan: bara antal.
++  const TODAY=['newSignals','growing','quieted','stopped','newLeakCodes','newKamstrup','newAcoustic','slow','notLeak'];
++  let today=null;
++  if(daily&&body.today!==undefined&&body.today!==null){
++    if(!only(body.today,TODAY)||!TODAY.every(k=>count(body.today[k])&&body.today[k]<=body.examined))fail();
++    today=Object.fromEntries(TODAY.map(k=>[k,body.today[k]]));
++  }
+   const checked=body.cases.map((c,i)=>validateCase(c,i,body.exportDate,limit,previousPlan));
+   const ranks=checked.filter(c=>c.previous).map(c=>c.previous.rank);
+   if(new Set(ranks).size!==ranks.length)fail();
+@@ -182,6 +226,7 @@ function build(body) {
+   }
+   return {version:body.version,algorithmVersion:compact?PLAN_VERSION:VERSION,mode:body.mode,exportDate:body.exportDate,cases,relations,
+     ...(compact?{examined:body.examined,candidates:body.candidates}:{}),
++    ...(today?{today}:{}),
+     ...(daily?{previousPlan:previousPlan?{...previousPlan,carried:ranks.length,newCases:cases.length-ranks.length,
+       decidedSince:checked.filter(c=>c.previous&&c.previous.decisionSince!=='none').length}:null}:{}),
+     scope:compact?'Regelmotorn har gått igenom arbetsytan eller markeringen lokalt. Claude bedömer endast kortlistan. Ingen nätövergripande slutsats eller läcklokalisering.'
+@@ -247,6 +292,6 @@ const prompt=`Du är VA-driftens analysassistent. Underlaget är serverberäknat
+ Bakgrund: Kamstrup FILE100004503_A_EN_08.2024 beskriver kurvbeteende framför absolut brusnivå, ny bestående ökning, gradvis ökning, återkommande förändringar, grannsamband, pump-/värmestörning samt kontroll av spolning, värme, rörarbete och ny pump före utryckning. Det är kvalitativa råd, inte numeriska gränser eller bevisad träffsäkerhet för LeakSök. Brusvärdet har ingen angiven fysisk enhet. Flöde ska ha datum, kan vara legitim förbrukning och fastställer inte läckans läge. Adressnärhet bevisar inte samma ledning.
+ Samstämmiga ökningar hos separata närliggande adresspunkter får motivera hypotes om gemensam läcka, även på huvudledning, men ställ den mot spolning, tryck/drift och värme. Kräv ledningsuppgifter och kontroll i fält innan en sådan koppling fastställs. Anta aldrig närhet bara för att flera mätare valts.
+ Svara kort på svenska. order ska innehålla varje caseId exakt en gång som föreslagen kontrollordning, inte riskprocent. Ge summary och gemensamma sharedChecks utan påhittade samband. cases ska vara en lista med exakt ett fall per valt caseId. Använd bara belägg-ID:n exakt som de står i underlaget, till exempel m1:e1. Högst sex välvalda belägg i evidenceIds. Varje fall ska ha giltiga evidenceIds; varje hypotes ska ange support och against som ID-listor (tom lista om belägg saknas) samt en konkret check som kan skilja orsakerna åt. Referera giltiga belägg från de valda fallen. Gemensamma hypoteser får hänvisa till båda mätarnas faktiska belägg; ID-prefixet anger vilken mätare källan gäller. Närhet måste ha separat stöd i relationsunderlaget. Högst två hypoteser och en till tre korta nästa kontroller per fall. nextChecks får aldrig vara tom: ange uppföljning även för säsong eller låg prioritet. Högst sex punkter i sharedChecks och limitations. Varje textfält högst 1 500 tecken. Förklara vad som skulle ändra bedömningen. Ingen fri chatt, inga verktyg eller externa datakällor. Nätets topologi, modellvariant, mätarstorlek, tryck och rörmaterial saknas.`;
+-const planPrompt=prompt+`\nFör kortlistan: prioritera det billigaste sättet att skilja de rimliga förklaringarna åt. Ange vad som ska observeras och vilket resultat som ändrar nästa steg. Vid gles historik: namnge vilken period eller jämförelse som faktiskt saknas. När en tidigare kontroll är gjord, föreslå bara en ny kontroll om du kan ange vad som ändrats och visa belägget. Ange de mest motiverade nästa kontrollerna först, med kundsidans LEAK/BURST som en separat typ av kontroll. Var kort: högst 45 ord i varje falls sammanfattning, en hypotes, en konkret nästa kontroll och en kort osäkerhet. Ge verklig text i sharedChecks och limitations, inte fall-ID:n. Ge exakt ett fall för varje inskickad mätare. Påstå aldrig att du sett övriga mätare som bara passerat den lokala gallringen. Skillnader i rapporterat antal är inte läckor. En fältkontroll är ett förslag, och en ensam hög avläsning är inte en bekräftad läcka.
++const planPrompt=prompt+`\nFör kortlistan: prioritera det billigaste sättet att skilja de rimliga förklaringarna åt. Ange vad som ska observeras och vilket resultat som ändrar nästa steg. Vid gles historik: namnge vilken period eller jämförelse som faktiskt saknas. När en tidigare kontroll är gjord, föreslå bara en ny kontroll om du kan ange vad som ändrats och visa belägget. Ange de mest motiverade nästa kontrollerna först. Kortlistan gäller ledningsnätet: LEAK-kod betyder flöde efter mätaren (kundsidan), inte servis eller huvudledning, och mätare med LEAK-kod eller ständigt flöde (flerbostadshus, verksamheter) är redan bortsorterade lokalt. Föreslå därför inte kundkontakt som första kontroll. Belägg som börjar med "Smart koll" kommer från samma regler som appen: smygande ökning över månader, kommer och går, igen efter lagning, växer eller föll tillbaka sedan förra avläsningen, troligen inte läcka (mätarbyte, hela gatan samma dag, pumpmönster, säsong, störmiljö, DRY) och hur Kamstrup och LeakSök stämmer överens. Ett fall med "troligen inte läcka" ska få en kontroll som skiljer orsaken från en läcka innan utryckning. Smygande och återkommande ökningar ska inte avfärdas för att förändringen per dag är liten. Fältet today (Sedan igår) räknar hela arbetsytan: nya signaler, växer, föll tillbaka, slutade skicka, nya LEAK-koder, nya hos Kamstrup, smygande/återkommande och troligen inte läcka. Börja summary med en kort mening om det, med antalen som de står. Belägget "Gemensam ökning" kommer från appens samlade analys av alla mätare: fall med samma p-nyckel hör till samma grupp. För huvudledning? eller gemensam källa: föreslå en kontroll vid gruppens största mätare först och lyssna utåt, inte ett besök per mätare. För enskild källa: servis (SV) eller installation vid just den adressen är rimligast. Jämför alltid procent med nivå: en stor procent från låg nivå är svag, en liten procent från hög nivå kan vara viktig. Var kort: högst 45 ord i varje falls sammanfattning, en hypotes, en konkret nästa kontroll och en kort osäkerhet. Ge verklig text i sharedChecks och limitations, inte fall-ID:n. Ge exakt ett fall för varje inskickad mätare. Påstå aldrig att du sett övriga mätare som bara passerat den lokala gallringen. Skillnader i rapporterat antal är inte läckor. En fältkontroll är ett förslag, och en ensam hög avläsning är inte en bekräftad läcka.
+ Minne mellan dagar: previousPlan och belägget "Föregående plan" visar vilka fall som fanns i förra planen, deras plats då och vilka beslut som registrerats sedan dess. Fall-ID:n är nya varje dag; jämför aldrig ID mellan dagar. Börja summary med vad som är nytt sedan föregående plan: antal nya fall, fall som står kvar och beslut som tillkommit. Ett utfall som registrerats sedan förra planen (läcka, lagad, falsklarm, säsong, känd störkälla) betyder att kontrollen är gjord: föreslå den inte igen. Ange i stället vad som återstår, eller vad i kurvan som skulle motivera en ny kontroll trots utfallet. En planerad åtgärd utan utfall (utryckning beslutad, kundkontakt, bevakas) ska inte föreslås en gång till; säg vad som saknas för att avsluta den. För fall som står kvar utan nytt beslut: säg att förslaget kvarstår och anta inte att kontrollen har gjorts. Hänvisa till belägget "Föregående plan" när bedömningen bygger på det. Saknas previousPlan eller är den null finns ingen tidigare plan: skriv då inget om gårdagen och hitta inte på historik.`;
+ module.exports={build,clean,schema,schemaFor,prompt,planPrompt,VERSION,PLAN_VERSION,PLAN_PROMPT_VERSION,MAX_CASES};
+diff --git a/src/ai-review.js b/src/ai-review.js
+index 2a86afa..eb7ab9f 100644
+--- a/src/ai-review.js
++++ b/src/ai-review.js
+@@ -7,13 +7,21 @@
+   function packet(meters, context = {}, plan = null) {
+     const exportDate = dayString(context.latestExport || new Date(Math.max(...meters.map(m => +m.excel.exportDate))));
+     const knownDate = value => { const d = dayString(value); return d && d <= exportDate ? d : null; };
+-    const groups=new Map();
++    const groups=new Map(),pooledKeys=new Map();
++    // Smart koll som servern inte kan räkna fram ur ett falls avläsningar:
++    // jämförelse med föregående export och med andra mätare. Bara ja/nej.
++    const smartContext=m=>{const codes=new Set((m.insights||[]).map(i=>i.code));
++      const c={newLeakCode:codes.has('new_leak_code'),newKamstrup:codes.has('new_kamstrup'),newAcoustic:codes.has('new_acoustic'),meterSwap:codes.has('meter_swap'),streetBurst:codes.has('street_burst')};
++      return Object.values(c).some(Boolean)?{context:c}:{};};
+     const record=(r, fallback='manual')=>({confirmedDate:knownDate(r.confirmedDate),repairedDate:knownDate(r.repairedDate),
+       uncertain:!!r.confirmedDateUncertain,lineType:['AV','SV'].includes(r.lineType)?r.lineType:'unknown',origin:r.source==='inbyggt facit'?'builtin':fallback});
+     const cases=meters.map((m,i)=>{
+       const series=context.histories?.get(m.id)?.series || m.series;
+       const l=m.label || {},r=record(l),g=m.areaSignal;
+       if(g&&!groups.has(g.id))groups.set(g.id,`g${groups.size+1}`);
++      // Gemensam ökning från appens samlade analys: typ, roll och skala, inga adresser.
++      const ps=m.pooledSignal,num=v=>Number.isFinite(v)?Math.round(v*10)/10:null;
++      if(ps&&!pooledKeys.has(ps.id))pooledKeys.set(ps.id,`p${pooledKeys.size+1}`);
+       const incidents=[...(Array.isArray(l.leakCases)?l.leakCases:[]),...(['leak','repaired'].includes(l.type)?[l]:[])].map(r=>record(r)).filter(r=>r.confirmedDate&&(!r.repairedDate||r.repairedDate>=r.confirmedDate)).slice(-5);
+       const quality=m.history;
+       return {caseId:`m${i+1}`,readings:series.slice(-1460).map(p=>({date:date(p.date),value:p.value})),totalReadingDays:series.length,
+@@ -25,6 +33,9 @@
+           ...(g.stats?{trend:{medianDelta:g.stats.medianDelta,medianPct:g.stats.medianPct,
+             simultaneousDays:g.stats.simultaneousDays,support:g.stats.support,
+             risingAddresses:g.neighborhood.rising,nearbyAddresses:g.neighborhood.total,broad:!!g.broad}}:{})}:null,
++        ...(ps&&['main_line','shared_source','single_source','area_change'].includes(ps.type)?{pooled:{key:pooledKeys.get(ps.id),type:ps.type,role:ps.role==='peak'?'peak':'member',
++          members:Math.max(1,ps.members|0),strength:num(ps.strength),levelDelta:num(ps.delta),baseLevel:num(ps.base)}}:{}),
++        ...smartContext(m),
+         importQuality:Object.fromEntries(['exportRows','reexports','missingValues','undated','conflicts'].map(k=>[k,quality[k]||0])),
+         interference:{districtHeating:!!m.interference?.districtHeating,largeSubstation:!!m.interference?.largeSubstation}};
+     });
+@@ -50,6 +61,10 @@
+     }
+     const packet={version:3,mode:plan.mode,examined:plan.examined,candidates:plan.candidates,exportDate,cases,relations:selected};
+     if(plan.mode==='daily'){
++      const d=context.insights;
++      if(d?.counts){const c=d.counts,examined=plan.examined,cap=v=>Math.max(0,Math.min(examined,v|0));
++        packet.today={newSignals:cap(c.newSignals),growing:cap(c.growing),quieted:cap(c.quieted),stopped:cap(c.stopped),newLeakCodes:cap(c.newLeakCodes),
++          newKamstrup:cap(c.newKamstrup),newAcoustic:cap(c.newAcoustic),slow:cap(d.groups?.slow?.length),notLeak:cap(d.groups?.notLeak?.length)};}
+       const memory=ReviewPlan.memory(context.previousReport,meters,context.labels);
+       packet.previousPlan=memory?.previousPlan||null;
+       if(memory)cases.forEach((c,i)=>{c.previous=memory.cases[i];});
+@@ -66,7 +81,7 @@
+     const s = root.LeakApp?.state;
+     return s?.profileId && !$('profileDialog').open ? s : null;
+   };
+-  const contextOf = s => ({ histories: s.prepared?.histories, latestExport: s.latestExport, reviewKey: s.reviewKey, labels: s.labels });
++  const contextOf = s => ({ histories: s.prepared?.histories, latestExport: s.latestExport, reviewKey: s.reviewKey, labels: s.labels, insights: s.insights });
+   const exportKey = s => s?.reviewKey || `${s?.latestExport?.toISOString() || ''}|${ReviewPlan.ALGORITHM}`;
+   // Vilken export en plan gäller: exportens tid, antal exporter och deras
+   // revisioner. Beslut och kartpositioner ingår inte, så de flyttar inte
+diff --git a/src/area-signals.js b/src/area-signals.js
+index 095b76f..ea4fcba 100644
+--- a/src/area-signals.js
++++ b/src/area-signals.js
+@@ -22,7 +22,7 @@
+ 
+   function eligible(m, label) {
+     if (label?.hidden || ["ignored", "repaired", "new_install"].includes(label?.type)) return null;
+-    if (["ignored", "repaired", "seasonal", "noise", "customer_side", "stale_contact"].includes(m.category)) return null;
++    if (["ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return null;
+     if (!m.latest || m.latest.ageDays > RULES.maxAgeDays || m.codes.dry || m.codes.leak || m.codes.burst || m.codes.afterMeterText || m.codes.minimumFlowContinuous) return null;
+     return m.excel.E != null;
+   }
+diff --git a/src/engine.js b/src/engine.js
+index c1960c4..3850f20 100644
+--- a/src/engine.js
++++ b/src/engine.js
+@@ -8,10 +8,12 @@
+ (function (root, factory) {
+   const api = factory(root.LeakHistory || (typeof require === "function" ? require("./history.js") : null),
+     root.LeakAreaSignals || (typeof require === "function" ? require("./area-signals.js") : null),
+-    root.LeakCaseLearning || (typeof require === "function" ? require("./case-learning.js") : null));
++    root.LeakCaseLearning || (typeof require === "function" ? require("./case-learning.js") : null),
++    root.LeakPooledSignals || (typeof require === "function" ? require("./pooled-signals.js") : null),
++    root.LeakInsights || (typeof require === "function" ? require("./insights.js") : null));
+   if (typeof module === "object" && module.exports) module.exports = api;
+   root.LeakEngine = api;
+-}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning) {
++}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights) {
+   const DAY = 86400000;
+   const RULES = Object.freeze({
+     absMin: 2,            // smallest change in export units that can count
+@@ -35,6 +37,12 @@
+     highLevel: 50,
+     stableMinCoverage: 0.6, // own evidence rule, not a manufacturer threshold
+     newRiseDays: 1,
++    // Ständigt flöde: LEAK-kod i minst hälften av exporterna senaste 60 dagarna
++    // (minst 8 exporter). Typiskt flerbostadshus eller verksamhet där vattnet
++    // går dygnet runt. Brusnivån styrs då av förbrukningen, inte av ledningen.
++    alwaysFlowShare: 0.5,
++    alwaysFlowMinRows: 8,
++    newLeakDays: 14,      // LEAK som dök upp senaste 14 dagarna räknas som ny
+   });
+ 
+   const CATEGORY = {
+@@ -43,6 +51,7 @@
+     suspect_auto: { label: "Misstänk", status: "MISSTÄNK", rank: 70 },
+     watch: { label: "Bevaka", status: "BEVAKA", rank: 69 },
+     customer_side: { label: "Efter mätare", status: "EFTER MÄTARE", rank: 60 },
++    always_flow: { label: "Ständigt flöde", status: "STÄNDIGT FLÖDE", rank: 14 },
+     stable_high: { label: "Stabilt hög", status: "STABILT HÖG", rank: 40 },
+     sparse_history: { label: "Glest underlag", status: "GLEST UNDERLAG", rank: 45 },
+     learning: { label: "Kort historik", status: "KORT HISTORIK", rank: 30 },
+@@ -478,7 +487,19 @@
+       readAt: latestRow?.readAt || null,
+     };
+     excel.P = excel.E != null && excel.F > 0 ? excel.E / excel.F - 1 : null;
++    const prevRow = history.previousRow || null;
++    // Föregående export: vad Kamstrup visade då. Används för "nytt sedan igår".
++    excel.previous = prevRow ? { exportDate: prevRow.exportDate, interestRank: prevRow.interestRank ?? null,
++      activeEvents: prevRow.activeEvents || "", infoCode: prevRow.infoCode || "" } : null;
+     const codes = codesOf(latestRow);
++    // LEAK = flöde efter mätaren (kundsidan), inte servis eller huvudledning.
++    // Hur ofta koden förekommer skiljer en ny kundläcka från en byggnad där
++    // vattnet alltid går.
++    const codeHistory = history.codeHistory || null;
++    codes.leakShare = codeHistory?.rows ? codeHistory.leakRows / codeHistory.rows : 0;
++    codes.alwaysFlow = Boolean(codeHistory && codeHistory.rows >= RULES.alwaysFlowMinRows && codes.leakShare >= RULES.alwaysFlowShare);
++    codes.leakSince = codes.leak && codeHistory?.leakSince instanceof Date ? codeHistory.leakSince : null;
++    codes.leakNew = Boolean(codes.leak && !codes.alwaysFlow && codes.leakSince && latestExport && days(codes.leakSince, latestExport) <= RULES.newLeakDays);
+     const interference = ctx.interference ? { districtHeating: ctx.interference.districtHeating === true,
+       largeSubstation: ctx.interference.largeSubstation === true,
+       any: ctx.interference.districtHeating === true || ctx.interference.largeSubstation === true } : interferenceOf(history.address, history.area);
+@@ -732,7 +753,8 @@
+     const stale = latest && ageDays >= RULES.staleDays;
+     const lowerFirst = (text) => text ? text[0].toLowerCase() + text.slice(1) : text;
+     if (codes.burst) summary = `Infokod BURST (högt flöde efter mätaren) · ${lowerFirst(summary)}`;
+-    else if (codes.leak) summary = `Infokod LEAK (flöde utan uppehåll efter mätaren) · ${lowerFirst(summary)}`;
++    else if (codes.alwaysFlow) summary = `Ständigt flöde: LEAK-kod i ${Math.round(codes.leakShare * 100)} % av exporterna senaste ${codeHistory.windowDays} dagarna · ${lowerFirst(summary)}`;
++    else if (codes.leak) summary = `${codes.leakNew ? `Ny LEAK-kod sedan ${D(codes.leakSince)}` : "Infokod LEAK"} (flöde utan uppehåll efter mätaren) · ${lowerFirst(summary)}`;
+     else if (codes.minimumFlowContinuous) summary = `Positivt minimiflöde ${fmtNum(excel.minimumFlow)} l/h (möjlig påverkan efter mätaren) · ${lowerFirst(summary)}`;
+     if (codes.dry) summary = `Infokod DRY (mätaren ej vattenfylld) · ${lowerFirst(summary)}`;
+     if (codes.acousticLeak && !upFinding && !codes.leak && !codes.burst) summary = `Leak Detector-händelse ${codes.activeEvents} · ${lowerFirst(summary)}`;
+@@ -762,7 +784,8 @@
+ 
+     // Info codes (flowIQ) and acoustic events (Leak Detector).
+     if (codes.burst) obs.push("Infokod BURST: högt flöde i minst 30 minuter – tyder på rörbrott efter mätaren.");
+-    if (codes.leak) obs.push("Infokod LEAK: vattnet har inte stått still en sammanhängande timme senaste dygnet – tyder på läcka efter mätaren. Många boende kan ge LEAK utan läcka.");
++    if (codes.alwaysFlow) obs.push(`LEAK-kod i ${Math.round(codes.leakShare * 100)} % av exporterna senaste ${codeHistory.windowDays} dagarna: vattnet står nästan aldrig still en hel timme. Typiskt flerbostadshus eller verksamhet. Brusnivån följer då förbrukningen och säger lite om ledningen.`);
++    else if (codes.leak) obs.push(`Infokod LEAK${codes.leakNew ? ` sedan ${D(codes.leakSince)}` : ""}: vattnet har inte stått still en sammanhängande timme senaste dygnet. Det gäller flödet efter mätaren (kundsidan), inte servis eller huvudledning. Många boende kan ge LEAK utan läcka.`);
+     if (codes.dry) obs.push("Infokod DRY: mätaren är inte vattenfylld (luft i mätaren). Det är inte ett kommunikationsfel; mätvärden kan vara opålitliga.");
+     if (codes.reverse) quality.push("Infokod REVERSE: bakåtflöde genom mätaren.");
+     if (codes.tamper) quality.push("Infokod TAMPER: manipulationsförsök registrerat.");
+@@ -845,6 +868,7 @@
+     const field = assessField(result, upFinding, { fresh, withinSeason, missedExports, referenceCoverage, levelCoverage, provisional: total(parts) });
+     if (!latest && reset) category = "normal";
+     else if (!latest || stale) category = "stale_contact";
++    else if (codes.alwaysFlow && !codes.burst) category = "always_flow";
+     else if (codes.leak || codes.burst || codes.afterMeterText || codes.minimumFlowContinuous) category = "customer_side";
+     else if (upFinding && withinSeason) category = "seasonal";
+     else if (upFinding) category = field.ready ? "dispatch" : "suspect_auto";
+@@ -857,7 +881,7 @@
+     else if (sparseStable) category = "sparse_history";
+     else if ((result.level?.current ?? 0) >= RULES.highLevel) category = "stable_high";
+ 
+-    if (result.kamstrupInterest && !["dispatch", "customer_side", "stale_contact"].includes(category)) category = "suspect_auto";
++    if (result.kamstrupInterest && !["dispatch", "customer_side", "always_flow", "stale_contact"].includes(category)) category = "suspect_auto";
+ 
+     // ---------- manual decisions ----------
+     let manualNote = "";
+@@ -1003,6 +1027,7 @@
+         return "Jämför med grannmätare och följ nästa avläsningar; kontrollera på plats om nivån består.";
+       case "watch": return "Manuellt bevakad: följ nästa avläsningar.";
+       case "customer_side": return "Kontakta fastighetsägaren: kontrollera förbrukning och installation efter mätaren.";
++      case "always_flow": return "Ingen läcksökning på ledningen: vattnet går nästan alltid här (flerbostadshus eller verksamhet), så brusnivån följer förbrukningen. Markera manuellt om du vill bevaka mätaren.";
+       case "stable_high": return "Jämför med grannmätare och följ nästa avläsningar. En hög nivå behöver förklaras även om de importerade värdena är jämna.";
+       case "sparse_history": return "Granska hela kurvan i Kamstrup och kontrollera glappet mot Excel-filerna. Bedömningen är osäker; liknande punktvärden utesluter inte en läcka.";
+       case "learning": return "Avvakta fler avläsningar.";
+@@ -1129,6 +1154,23 @@
+         }
+       }
+     }
++    // Samlade områdessignaler: små gemensamma höjningar, punktkälla (huvudledning?),
++    // enskild källa med tysta grannar (servis?) och jämn höjning (drift). Ändrar
++    // inga kategorier; fynden fästs på mätarna och visas som egna kort.
++    const pooled = PooledSignals ? PooledSignals.build(results, { coordinates: options.coordinates, labels, placeOf }) : { findings: [], commonMode: [], examined: 0 };
++    for (const finding of pooled.findings) {
++      for (const member of finding.members) {
++        const m = byId.get(member.id);
++        if (!m) continue;
++        const role = member.id === finding.peak.id ? "peak" : "member";
++        // Tysta grannar i gruppen märks inte; bara mätare som själva stigit.
++        if (role === "member" && !finding.ids.includes(member.id)) continue;
++        if (m.pooledSignal && m.pooledSignal.role === "peak") continue;
++        m.pooledSignal = { id: finding.id, type: finding.type, strength: finding.strength, onset: finding.onset, pattern: finding.pattern, role,
++          delta: member.delta, base: member.base, distanceToPeak: member.distanceToPeak, members: finding.ids.length };
++        if (role === "peak" || finding.type !== "single_source") m.observations.push(finding.summary);
++      }
++    }
+     const learning = CaseLearning.build(results, { coordinates: options.coordinates, labels, placeOf });
+     for (const record of learning.cases) {
+       for (const profile of record.profiles) {
+@@ -1148,7 +1190,13 @@
+       }
+     }
+     results.sort((a, b) => b.sortRank - a.sortRank || String(a.address).localeCompare(String(b.address), "sv"));
+-    return { leakCases: learning.cases, meters: results, areaSignals, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
++    // Smart koll: vad som hänt sedan föregående export och vad kurvorna visar
++    // utöver steg/steg inte. Ändrar inga kategorier.
++    const insights = Insights ? Insights.build(results, { latestExport: prepared.latestExport, placeOf }) : null;
++    for (const m of results) for (const i of m.insights || []) {
++      if (i.code !== "new_signal") m.observations.push(`Smart koll · ${i.tag}: ${i.text}`);
++    }
++    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
+   }
+ 
+   /* files → analysed meters. labels: { id: label }. */
+diff --git a/src/history.js b/src/history.js
+index 88b61af..b1e8fe4 100644
+--- a/src/history.js
++++ b/src/history.js
+@@ -7,6 +7,7 @@
+   root.LeakHistory = api;
+ }(typeof globalThis !== "undefined" ? globalThis : this, function () {
+   const DAY = 86400000;
++  const CODE_WINDOW_DAYS = 60; // fönster för hur ofta LEAK-koden förekommer
+ 
+   function validDate(value) {
+     if (value == null || value === "") return null;
+@@ -91,6 +92,12 @@
+   function summarize(id, rawRows, exports, sources) {
+     const count = rawRows.length;
+     const latestRow = normalizeRow(rawRows[count - 1], exports[count - 1], sources[count - 1]);
++    // Raden från den föregående exporten (annan exporttid). Visar vad som är nytt
++    // sedan dess: Kamstrups rang, ljudhändelser och infokoder.
++    let previousRow = null;
++    for (let i = count - 2; i >= 0; i--) {
++      if (exports[i] && exports[count - 1] && exports[i].getTime() < exports[count - 1].getTime()) { previousRow = normalizeRow(rawRows[i], exports[i], sources[i]); break; }
++    }
+     let identity = latestRow;
+     for (let i = count - 1; i >= 0 && !identity.address; i--) {
+       if (rawRows[i].address) identity = normalizeRow(rawRows[i], exports[i], sources[i]);
+@@ -130,6 +137,21 @@
+       if (reading.value < day.value) { day.value = reading.value; day.date = reading.readAt; }
+     }
+     const series = [...days.values()];
++    // Infokod över tid. LEAK betyder att vattnet inte stått still en hel timme
++    // senaste dygnet (flöde efter mätaren). Står koden i de flesta exporter är
++    // det byggnadens normala förbrukning, inte en ny händelse.
++    const lastExport = exports[count - 1];
++    // En export räknas en gång: samma fil importerad två gånger ändrar inget.
++    const byExport = new Map();
++    for (let i = 0; i < count; i++) if (exports[i]) byExport.set(exports[i].getTime(), /\bLEAK\b/i.test(String(rawRows[i].infoCode || "")));
++    const perExport = [...byExport].sort((x, y) => x[0] - y[0]);
++    let codeRows = 0, leakRows = 0, leakSince = null;
++    for (const [at, leak] of perExport) {
++      if (lastExport - at > CODE_WINDOW_DAYS * DAY) continue;
++      codeRows++;
++      if (leak) leakRows++;
++    }
++    for (let i = perExport.length - 1; i >= 0 && perExport[i][1]; i--) leakSince = new Date(perExport[i][0]);
+     return {
+       id,
+       serial: identity.serial || (/^\d+$/.test(id) ? id : ""),
+@@ -137,6 +159,7 @@
+       area: identity.area || "",
+       rowCount: count,
+       latestRow,
++      previousRow,
+       series,
+       readingCount: readings.size,
+       reexports: count - readings.size - missingValues - undated,
+@@ -145,6 +168,7 @@
+       missingValues,
+       firstExport: exports[0],
+       lastExport: exports[count - 1],
++      codeHistory: { windowDays: CODE_WINDOW_DAYS, rows: codeRows, leakRows, leakSince },
+     };
+   }
+ 
+diff --git a/src/meter-view.js b/src/meter-view.js
+index 2fa38b3..75b40ad 100644
+--- a/src/meter-view.js
++++ b/src/meter-view.js
+@@ -10,6 +10,7 @@
+     suspect_auto: { label: "Misstänk", color: "#b86e00" },
+     watch: { label: "Bevaka", color: "#2f6fd6" },
+     customer_side: { label: "Efter mätare", color: "#0b7d8f" },
++    always_flow: { label: "Ständigt flöde", color: "#7c8794" },
+     stable_high: { label: "Stabilt hög", color: "#6d3fb8" },
+     sparse_history: { label: "Glest underlag", color: "#8a5a00" },
+     repaired: { label: "Lagad", color: "#2e7d4f" },
+diff --git a/src/review-plan.js b/src/review-plan.js
+index 4065d7c..6c3a830 100644
+--- a/src/review-plan.js
++++ b/src/review-plan.js
+@@ -6,28 +6,53 @@
+   root.LeakReviewPlan = api;
+ }(typeof globalThis !== "undefined" ? globalThis : this, function () {
+   const MAX_CASES = 24;
+-  const ALGORITHM = 'review-20261123-area';
++  const ALGORITHM = 'review-20261202-smart';
+   const MAX_RELATIONS = 36;
+   const FIELD_PREVIEW = 5;
+   const VENDOR_RESERVE = 8;
++  // Gemensamma ökningar: den starkaste mätaren i varje grupp (huvudledning?
++  // gemensam källa?) och en enskild källa med tysta grannar (servis/SV?).
++  const POOLED_RESERVE = { shared: 3, single: 1 };
++  const POOLED_MIN_STRENGTH = 5;
++  // Smygande, återkommande och igen efter lagning syns dåligt i dagens siffror
++  // men är läckmönster. Två platser reserveras för dem.
++  const SLOW_RESERVE = 2;
++  const SLOW = ['creeping', 'recurring', 'releak'];
++  const slowPattern = m => (m.insights || []).some(i => SLOW.includes(i.code));
+   const stockholm = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" });
+   const dayKey = (date = new Date()) => stockholm.format(date);
+   const hasHistory = m => !!(m?.latest && m.series?.length);
+   const fresh = m => m.latest?.ageDays <= 1 && !m.history?.missedExports;
+   const available = (m, labels = {}) => hasHistory(m) && (labels[m.id]?.hidden ?? m.label?.hidden) !== true && m.category !== "ignored";
+   const customer = m => m.category === "customer_side";
++  // Kundsidan (LEAK/BURST = flöde efter mätaren) och ständigt flöde (höghus,
++  // verksamheter) är inga ledningsfall. De ingår inte i dagens plan.
++  const supplySide = m => !["customer_side", "always_flow"].includes(m.category);
++  const RECENT_DAYS = 14;
++  function recent(m) {
++    const f = m.upFinding, latest = m.latest?.date;
++    if (!f || !(latest instanceof Date)) return false;
++    const at = f.type === "level_shift" ? f.onset?.at : f.type === "new_signal" ? f.now?.from : f.type === "trend" ? f.ref?.to : null;
++    return at instanceof Date && (latest - at) / 86400000 <= RECENT_DAYS;
++  }
+   const vendor = m => m.category === 'suspect_auto' && Number.isSafeInteger(m.excel?.interestRank) && m.excel.interestRank > 0;
+-  const areaCheck = m => !!m.areaSignal && !['dispatch', 'confirmed', 'repaired', 'ignored', 'noise', 'seasonal', 'customer_side', 'stale_contact'].includes(m.category);
++  const pooledPeak = (m, kinds) => m.pooledSignal?.role === 'peak' && m.pooledSignal.strength >= POOLED_MIN_STRENGTH && kinds.includes(m.pooledSignal.type);
++  const areaCheck = m => !!m.areaSignal && !['dispatch', 'confirmed', 'repaired', 'ignored', 'noise', 'seasonal', 'customer_side', 'always_flow', 'stale_contact'].includes(m.category);
+   const fieldCheck = (m, labels = {}) => available(m, labels) && (m.field?.state === "check" || areaCheck(m));
+   const fieldOrder = (a, b) => {
+     const wait = m => (m.field?.blockers || []).reduce((n, b) => n + ({ fresh: 4, dry: 4, coverage: 3, repeat: 2, size: 2, drift: 1, support: 1 }[b.key] || 1), 0);
+     const area = m => !m.areaSignal?.broad ? m.areaSignal?.stage === 'repeated' ? 2 : areaCheck(m) ? 1 : 0 : 0;
+     return area(b) - area(a) || wait(a) - wait(b) || b.priority - a.priority || String(a.address).localeCompare(String(b.address), "sv", { numeric: true });
+   };
+-  const lane = (m, labels) => m.category === "dispatch" ? 0 : fieldCheck(m, labels) ? 1 : customer(m) ? 2 : m.isNewToday ? 3 : 4;
++  // Åk ut, fältkontroller, ökningar som började senaste 14 dagarna, nya i dag,
++  // därefter de starkaste pågående ökningarna. Kundsidan sist (bara vid urval).
++  // Områdessignaler (flera adresser samtidigt) före enskilda mätare.
++  const lane = (m, labels) => m.category === "dispatch" ? 0 : !supplySide(m) ? 7
++    : available(m, labels) && areaCheck(m) ? 1 : recent(m) ? 2 : m.isNewToday ? 3
++    : fieldCheck(m, labels) ? 5 : 6;
+   const rank = (a, b, labels) => lane(a, labels) - lane(b, labels)
+     || Number(Boolean(b.codes?.burst)) - Number(Boolean(a.codes?.burst))
+-    || (lane(a, labels) === 1 ? fieldOrder(a, b) : b.priority - a.priority)
++    || ([1, 5].includes(lane(a, labels)) ? fieldOrder(a, b) : b.priority - a.priority)
+     || String(a.id).localeCompare(String(b.id), "sv", { numeric: true });
+ 
+   function diverse(queue, limit, perGroup = 3) {
+@@ -35,7 +60,7 @@
+     for (const m of queue) {
+       if (chosen.length >= limit) break;
+       const address = String(m.address || m.id).trim().replace(/\s+/g, ' ').toLocaleLowerCase("sv-SE");
+-      const group = m.areaSignal?.id;
++      const group = m.areaSignal?.id || (m.pooledSignal ? `pooled:${m.pooledSignal.id}` : null);
+       if (addresses.has(address) || (group && (groups.get(group) || 0) >= perGroup)) { deferred.push(m); continue; }
+       addresses.add(address);
+       if (group) groups.set(group, (groups.get(group) || 0) + 1);
+@@ -77,24 +102,33 @@
+       m.category, m.priority, m.latest, m.excel, m.codes, m.history, m.interference,
+       decision(context.labels?.[m.id] || m.label || {}),
+       m.areaSignal ? [m.areaSignal.id, m.areaSignal.stage, m.areaSignal.basis, m.areaSignal.broad, m.areaSignal.stats, m.areaSignal.neighborhood] : null,
++      m.pooledSignal ? [m.pooledSignal.id, m.pooledSignal.type, m.pooledSignal.role, m.pooledSignal.strength, m.pooledSignal.members, m.pooledSignal.delta, m.pooledSignal.base] : null,
++      (m.insights || []).map(i => i.code),
+     ]);
+     return `${ALGORITHM}|${digest([context.latestExport || null, context.coordinatesKey || '', values])}`;
+   }
+ 
+   function shortlist(meters, mode = "daily", labels = {}) {
+     const eligible = meters.filter(m => mode === "selection" ? hasHistory(m)
+-      : available(m, labels) && (m.category === "dispatch" || (fresh(m) && !m.codes?.dry
+-        && (fieldCheck(m, labels) || customer(m) || m.isNewToday)))).sort((a, b) => rank(a, b, labels));
+-    // Reserve a few customer-side checks without making LEAK evidence for a
+-    // supply-side trip. Several neighbouring cases can still be reviewed together.
+-    const follow = mode === "daily" ? diverse(eligible.filter(customer), 4) : [];
++      : available(m, labels) && supplySide(m) && (m.category === "dispatch" || (fresh(m) && !m.codes?.dry
++        && (fieldCheck(m, labels) || m.isNewToday || m.category === "suspect_auto")))).sort((a, b) => rank(a, b, labels));
+     // A vendor's current recommendations must not disappear behind hundreds
+     // of local checks. Reserve a bounded share, keeping our own assessment.
+     const recommendations = mode === 'daily' ? diverse(eligible.filter(vendor).sort((a,b)=>a.excel.interestRank-b.excel.interestRank||rank(a,b,labels)), VENDOR_RESERVE) : [];
+-    const reserved = new Set([...follow,...recommendations]);
++    const reserved = new Set(recommendations);
++    // Gemensamma ökningar får några egna platser så att de inte trängs undan av
++    // enskilda mätare. Bara toppmätaren i varje grupp, starkast först.
++    if (mode === 'daily') {
++      const strongest = (kinds, limit) => eligible.filter(m => !reserved.has(m) && pooledPeak(m, kinds))
++        .sort((a, b) => b.pooledSignal.strength - a.pooledSignal.strength || rank(a, b, labels)).slice(0, limit);
++      for (const m of [...strongest(['main_line', 'shared_source'], POOLED_RESERVE.shared), ...strongest(['single_source'], POOLED_RESERVE.single)]) reserved.add(m);
++      for (const m of eligible.filter(m => !reserved.has(m) && slowPattern(m)).sort((a, b) => rank(a, b, labels)).slice(0, SLOW_RESERVE)) reserved.add(m);
++    }
+     const chosen = diverse(eligible.filter(m => !reserved.has(m)), MAX_CASES - reserved.size).concat([...reserved]).sort((a, b) => rank(a, b, labels));
+     return { mode, examined: meters.length, candidates: eligible.length, meters: chosen,
+-      vendorSelected: chosen.filter(vendor).length };
++      vendorSelected: chosen.filter(vendor).length,
++      pooledSelected: chosen.filter(m => pooledPeak(m, ['main_line', 'shared_source', 'single_source'])).length,
++      slowSelected: chosen.filter(slowPattern).length };
+   }
+   // Memory between days. Yesterday's saved plan stays on this device; only the
+   // place in that plan and the decision recorded since then leave it, bound to
+@@ -127,6 +161,6 @@
+         && !['ignored', 'repaired'].includes(meter.category) ? [meter.id] : [];
+     }))].slice(0, FIELD_PREVIEW);
+   }
+-  return { ALGORITHM, MAX_CASES, MAX_RELATIONS, FIELD_PREVIEW, dayKey, fieldCheck, fieldOrder, fieldPreview, contextKey, shortlist, memory, actionable };
++  return { ALGORITHM, MAX_CASES, recent, supplySide, MAX_RELATIONS, FIELD_PREVIEW, dayKey, fieldCheck, fieldOrder, fieldPreview, contextKey, shortlist, memory, actionable };
+ }));
+ 
+-- 
+2.43.0
+
