@@ -17,7 +17,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
   const row = (id) => page.locator(`#rows tr[data-id="${id}"]`);
   const meter = (id) => page.evaluate((i) => { const m = state.byId.get(i); return m && { category: m.category, summary: m.summary, latest: m.latest?.value, priority: m.priority, label: state.labels[i] || null, obs: m.observations }; }, id);
   const list = async (key) => {
-    if (["customer_side", "seasonal", "noise", "ignored"].includes(key)) key = "hidden";
+    if (["customer_side", "always_flow", "seasonal", "noise", "ignored"].includes(key)) key = "hidden";
     const button = page.locator(`#rail [data-list="${key}"]`).first();
     if (!(await button.isVisible())) await page.locator("#rail .rail-more > summary").click();
     await button.click();
@@ -52,6 +52,8 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     assert.equal(await page.locator("#rail [data-list='suspect'] b").textContent(), String(await page.evaluate(() => state.visible.length)));
     await list("customer_side");
     assert.equal(await row("90000014").count(), 1, "LEAK info code goes to Efter mätare");
+    await list("always_flow");
+    assert.equal(await row("90000020").count(), 1, "LEAK i varje export går till Ständigt flöde, även när nivån stiger");
     await list("stale_contact");
     assert.match(await row("90000009").textContent(), /Ingen ny avläsning sedan 9 sep/);
 

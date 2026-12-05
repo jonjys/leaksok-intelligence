@@ -50,6 +50,8 @@ jobs:
       - run: node tests/case-learning-browser.cjs
       - run: node tests/worklist-map-browser.cjs
       - run: node tests/field-mode-browser.cjs
+      - run: node tests/pooled-browser.cjs
+      - run: node tests/smart-browser.cjs
       - run: node tests/field-phone-browser.cjs
       - run: node tests/field-ai-browser.cjs
       - run: node tests/daily-flow-browser.cjs

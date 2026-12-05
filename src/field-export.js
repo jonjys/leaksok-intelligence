@@ -11,7 +11,7 @@
     transient: "Tillfällig topp med återgång", stable: "Oförändrad nivå", single: "En avläsning", none: "Inga avläsningar",
   };
   const STATUS_COLOR = {
-    dispatch: "red", confirmed: "red", suspect_auto: "amber", watch: "blue", customer_side: "cyan",
+    dispatch: "red", confirmed: "red", suspect_auto: "amber", watch: "blue", customer_side: "cyan", always_flow: "gray",
     stable_high: "purple", sparse_history: "amber", repaired: "green", stale_contact: "gray", learning: "gray", noise: "gray", seasonal: "gray", normal: "gray", ignored: "gray",
   };
 
@@ -100,7 +100,166 @@
 
   const statusStyle = (row) => `status_${STATUS_COLOR[row.category] || "gray"}`;
 
-  function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority" } = {}) {
+  const colName = (index) => { let name = "", n = index + 1; while (n > 0) { const r = (n - 1) % 26; name = String.fromCharCode(65 + r) + name; n = Math.floor((n - 1) / 26); } return name; };
+
+  /* ---- Lägesbladet "Läget just nu" -------------------------------------------
+     Ett blad att skriva ut eller visa: titel, färgade block, en rad per mätare med
+     status, sida och ledning, nivå (datastapel), topp-procent i nätet, trend,
+     tolv månaders medianer som värmekarta, vad mätaren visar och nästa steg. */
+  const INK = "FF1F3A5F", WHITE = "FFFFFFFF", MUTE = "FF6B6B6B";
+  const STATUS_FILL = { red: "FFC0392B", amber: "FFE67E22", teal: "FF0B7D8F", green: "FF1E8449", grey: "FF7F8C8D", purple: "FF6C4F8C" };
+  const HEAT = [[12, "FFFFFFFF", null], [20, "FFFDEBD3", null], [35, "FFFAD3A6", null], [60, "FFF5B06B", null], [100, "FFEE8A3C", null], [200, "FFE05A2B", WHITE], [Infinity, "FFC0392B", WHITE]];
+  const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  const DAY_MS = 86400000;
+  const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+  function boardStatus(m, label) {
+    const t = label.type;
+    if (m.category === "confirmed" || t === "leak") return { text: "Aktiv läcka", color: "red", group: 0 };
+    if (m.category === "repaired" || t === "repaired") return { text: "Lagad", color: "green", group: 5 };
+    if (m.category === "dispatch") return { text: t === "manual_dispatch" ? "Åk ut (manuell)" : "Åk ut", color: "red", group: 1 };
+    if (m.category === "suspect_auto") return { text: "Misstänk", color: "amber", group: 2 };
+    if (m.category === "watch") return { text: "Bevaka", color: "purple", group: 3 };
+    if (m.category === "customer_side") return { text: "Efter mätare", color: "teal", group: 3 };
+    return { text: statusText(m), color: "grey", group: 4 };
+  }
+  function sideOf(m, label) {
+    const pooled = { main_line: "Huvudledning?", shared_source: "Gemensam ledning?", single_source: "Servis?" }[m.pooledSignal?.type];
+    if (m.category === "customer_side" || m.category === "always_flow" || label.type === "customer_contact") return { side: "Kund", line: "Kundens sida" };
+    if (label.lineType === "AV") return { side: "Kommun", line: "Huvudledning" };
+    if (label.lineType === "SV") return { side: "Kommun", line: "Servis" };
+    return { side: "", line: pooled || "" };
+  }
+  function trendOf(m, latest) {
+    const s = (m.series || []).filter((p) => p.date instanceof Date && Number.isFinite(p.value));
+    const recent = s.filter((p) => (latest - p.date) / DAY_MS <= 14).map((p) => p.value);
+    const before = s.filter((p) => { const d = (latest - p.date) / DAY_MS; return d > 14 && d <= 45; }).map((p) => p.value);
+    if (recent.length < 2 || before.length < 3) return { text: "", color: MUTE };
+    const a = median(before), b = median(recent), diff = b - a;
+    if (diff >= Math.max(2, a * 0.15)) return { text: "▲ ökar", color: "FFC0392B" };
+    if (diff <= -Math.max(2, a * 0.15)) return { text: "▼ sjunker", color: "FF1E8449" };
+    return { text: "● stabil", color: "FF34495E" };
+  }
+  function monthKeys(latest) {
+    const keys = [];
+    for (let i = 11; i >= 0; i--) { const d = new Date(latest.getFullYear(), latest.getMonth() - i, 1); keys.push({ y: d.getFullYear(), m: d.getMonth(), label: MONTHS[d.getMonth()] }); }
+    return keys;
+  }
+  function monthMedians(m, keys) {
+    const by = new Map();
+    for (const p of m.series || []) {
+      if (!(p.date instanceof Date) || !Number.isFinite(p.value)) continue;
+      const k = `${p.date.getFullYear()}-${p.date.getMonth()}`;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(p.value);
+    }
+    return keys.map((k) => { const v = by.get(`${k.y}-${k.m}`); return v ? Math.round(median(v)) : null; });
+  }
+  const heat = (v) => HEAT.find(([max]) => v < max);
+  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parseDay = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T12:00:00`) : null);
+
+  // Smart koll: läckmönster och troliga andra förklaringar, högst två.
+  const SMART_ORDER = ["leak", "not_leak", "change", "kamstrup", "scale"];
+  const smartOf = (m) => (m.insights || []).filter((i) => !["new_signal", "we_first"].includes(i.code))
+    .sort((a, b) => SMART_ORDER.indexOf(a.group) - SMART_ORDER.indexOf(b.group)).slice(0, 2).map((i) => `Smart koll · ${i.tag}: ${i.text}`);
+
+  function situationBoard(meters, { labels = {}, exportedAt = new Date(), population = meters, listName = "" } = {}) {
+    const latest = meters.reduce((d, m) => (m.latest?.date > d ? m.latest.date : d), new Date(0));
+    const keys = monthKeys(latest.getTime() ? latest : exportedAt);
+    const levels = population.map((m) => m.latest?.value).filter(Number.isFinite).sort((a, b) => b - a);
+    const topShare = (v) => { if (!Number.isFinite(v) || !levels.length) return null; let lo = 0, hi = levels.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (levels[mid] > v) lo = mid + 1; else hi = mid; } return Math.max(1, lo + 1) / levels.length; };
+    const rows = meters.map((m) => {
+      const label = labels[m.id] || m.label || {};
+      const status = boardStatus(m, label), side = sideOf(m, label);
+      const confirmed = parseDay(label.confirmedDate), repaired = parseDay(label.repairedDate);
+      const onset = m.upFinding?.onset?.at || m.upFinding?.ref?.to || null;
+      const since = confirmed || (onset instanceof Date ? onset : null);
+      const days = since && status.group < 5 ? Math.max(0, Math.round((latest - since) / DAY_MS)) : null;
+      const comment = label.comment ?? label.note ?? "";
+      return { m, label, status, side, confirmed, repaired, days, level: m.latest?.value ?? null, top: topShare(m.latest?.value),
+        trend: trendOf(m, latest), months: monthMedians(m, keys), shows: [m.summary || "", ...smartOf(m)].filter(Boolean).join(" "), next: comment || m.action || "" };
+    }).sort((a, b) => a.status.group - b.status.group || (b.m.priority || 0) - (a.m.priority || 0) || String(a.m.address).localeCompare(String(b.m.address), "sv", { numeric: true }));
+
+    // Kolumner: A Adress, B Status, C Sida, D Ledning, E Konstaterad, F Lagad, G Dagar, H Nivå nu, I Topp %, J Trend, K–V månader, W Vad mätaren visar, X Nästa steg
+    const widths = [30, 14, 9, 15, 11.5, 11.5, 7, 9, 9, 10, ...keys.map(() => 5.6), 52, 44];
+    const last = widths.length - 1, MON0 = 10;
+    const sheetRows = [];
+    const put = (r, c, value, style, type) => { (sheetRows[r] ||= { cells: [] }).cells.push({ c, value, style, type }); };
+    const merges = [];
+    const merge = (r1, c1, r2, c2) => merges.push(`${colName(c1)}${r1 + 1}:${colName(c2)}${r2 + 1}`);
+    const fill = (r, c1, c2, style) => { for (let c = c1; c <= c2; c++) put(r, c, null, style); };
+
+    // Titel och undertitel.
+    const title = `${listName ? `${listName.toUpperCase()} · ` : ""}LÄGET JUST NU`;
+    put(0, 0, title, { b: true, sz: 22, color: WHITE, fill: INK, indent: 1 }); fill(0, 1, last, { fill: INK }); merge(0, 0, 0, last);
+    sheetRows[0].height = 44;
+    put(1, 0, `Uppdaterad ${isoDay(exportedAt)} · ${rows.length} mätare i urvalet · Nivå = Kamstrups nivåvärde, månadsmedian · Topp % = hur högt mätaren ligger jämfört med alla ${population.length.toLocaleString("sv-SE")} mätare (1 % = bland de högsta) · LEAK-kod = flöde efter mätaren (kundsidan)`,
+      { i: true, sz: 9, color: MUTE, indent: 1 });
+    merge(1, 0, 1, last); sheetRows[1].height = 20;
+
+    // Block: antal per status och längst aktiv.
+    const count = (fn) => rows.filter(fn).length;
+    const longest = rows.filter((r) => r.status.group <= 1 && r.days != null).reduce((max, r) => Math.max(max, r.days), 0);
+    const tiles = [
+      ["ÅK UT", count((r) => r.status.group === 1), STATUS_FILL.red, [0, 1]],
+      ["AKTIVA LÄCKOR", count((r) => r.status.group === 0), "FF922B21", [2, 4]],
+      ["MISSTÄNK", count((r) => r.status.group === 2), STATUS_FILL.amber, [5, 7]],
+      ["KUNDSIDA", count((r) => r.m.category === "customer_side" || r.side.side === "Kund"), STATUS_FILL.teal, [8, 9]],
+      ["LÄNGST AKTIV (DAGAR)", longest, "FF2E86C1", [MON0, MON0 + 5]],
+      ["LAGADE", count((r) => r.status.group === 5), STATUS_FILL.green, [MON0 + 6, MON0 + 11]],
+    ];
+    for (const [text, n, color, [c1, c2]] of tiles) {
+      put(2, c1, text, { b: true, sz: 9, color: WHITE, fill: color, h: "center" }); fill(2, c1 + 1, c2, { fill: color }); merge(2, c1, 2, c2);
+      put(3, c1, n, { b: true, sz: 26, color: WHITE, fill: color, h: "center", fmt: "int" }); fill(3, c1 + 1, c2, { fill: color }); merge(3, c1, 3, c2);
+    }
+    sheetRows[2].height = 20; sheetRows[3].height = 44;
+    put(4, 0, null, {}); sheetRows[4].height = 10;
+
+    // Rubrikrad.
+    const H = 5;
+    const headers = ["Adress", "Status", "Sida", "Ledning", "Konstaterad", "Lagad", "Dagar", "Nivå nu", "Topp % i nätet", "Trend", ...keys.map((k) => k.label), "Vad mätaren visar", "Nästa steg / kommentar"];
+    headers.forEach((h, c) => put(H, c, h, { b: true, sz: 10, color: WHITE, fill: INK, wrap: true, h: c >= MON0 && c < MON0 + 12 ? "center" : undefined, border: "grid" }));
+    sheetRows[H].height = 34;
+
+    // En rad per mätare.
+    rows.forEach((row, i) => {
+      const r = H + 1 + i, done = row.status.group === 5, color = done ? MUTE : "FF1B1B1B";
+      const base = { sz: 10, color, border: "box", wrap: true };
+      put(r, 0, row.m.address, { ...base, b: true });
+      put(r, 1, row.status.text, { b: true, sz: 10, color: WHITE, fill: STATUS_FILL[row.status.color], h: "center", border: "grid" });
+      put(r, 2, row.side.side, { ...base, h: "center" });
+      put(r, 3, row.side.line, base);
+      put(r, 4, row.confirmed, { ...base, fmt: "date" }, "date");
+      put(r, 5, row.repaired, { ...base, fmt: "date" }, "date");
+      put(r, 6, row.days, { ...base, b: true, color: done ? MUTE : "FFC0392B", h: "center", fmt: "int" });
+      put(r, 7, row.level, { ...base, b: true, h: "center", fmt: "int" });
+      put(r, 8, row.top, { ...base, h: "center", fmt: "pct1", fill: row.top != null && row.top <= 0.05 ? "FFF5B7B1" : undefined });
+      put(r, 9, row.trend.text, { ...base, b: true, color: done ? MUTE : row.trend.color });
+      row.months.forEach((v, k) => {
+        const [, bg, fg] = v == null ? [0, null, null] : heat(v);
+        put(r, MON0 + k, v, { sz: 9, b: v != null && v >= 100, color: fg || "FF1B1B1B", fill: bg && bg !== "FFFFFFFF" ? bg : undefined, h: "center", border: "grid", fmt: "int" });
+      });
+      put(r, MON0 + 12, row.shows, { ...base, sz: 9 });
+      put(r, MON0 + 13, row.next, { ...base, sz: 9 });
+      sheetRows[r].height = 42;
+    });
+    const end = H + rows.length;
+    const note = end + 2;
+    put(note, 0, "Månadskolumnerna är en värmekarta över månadens median: vitt = lågt, orange = förhöjt, rött = mycket högt. En läcka syns som en rad som slår om till orange/rött och stannar där. Topp % markeras rosa när mätaren hör till de 5 % högsta i nätet.",
+      { i: true, sz: 9, color: MUTE, wrap: true });
+    merge(note, 0, note, last); sheetRows[note].height = 30;
+    for (let r = 0; r < sheetRows.length; r++) sheetRows[r] ||= { cells: [] };
+
+    return {
+      name: "Läget", layout: "board", widths, rows: sheetRows, merges, freeze: { rows: H + 1, cols: 1 },
+      filter: rows.length ? `A${H + 1}:${colName(last)}${end + 1}` : null,
+      dataBars: rows.length ? [{ ref: `H${H + 2}:H${end + 1}`, color: "FFE8351F" }] : [],
+      print: { title: `LeakSök – ${listName || "läget just nu"}`, titleRow: H + 1 },
+    };
+  }
+
+  function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority", population = meters, listName = "" } = {}) {
     if (!meters.length) throw new Error("Inga mätare valda för export");
     let rows = meters.map((m) => rowFor(m, labels));
     if (sort === "address") rows = rows.sort((a, b) => String(a.address).localeCompare(String(b.address), "sv", { numeric: true }));
@@ -109,6 +268,7 @@
     return {
       title: `LeakSök arbetslista ${day}`,
       sheets: [
+        situationBoard(meters, { labels, exportedAt, population, listName }),
         {
           name: "Arbetslista", table: "Arbetslista", freeze: { rows: 1, cols: 0 }, headerHeight: 56,
           print: { title: "LeakSök – arbetslista", subtitle },
@@ -206,13 +366,21 @@
     { term: "Infokoder (flowIQ)", text: "LEAK: vattnet har inte stått still en sammanhängande timme senaste dygnet (läcka efter mätaren möjlig). BURST: högt flöde i 30 minuter. DRY: mätaren är inte vattenfylld – inte kommunikationsfel." },
     { term: "Leak Detector-händelser", text: "Akustiska händelser (t.ex. Läckage) anger inte om läckan ligger före eller efter mätaren." },
     { term: "Utförd", text: "Välj Ej utförd eller Klar. Raden blir grön när den är Klar." },
+    { term: "Läget (blad)", text: "Översikt för utskrift: en rad per mätare, sorterad Aktiv läcka → Åk ut → Misstänk → övriga → Lagad. Lagade rader är gråa." },
+    { term: "Dagar", text: "Dagar sedan läckan konstaterades, annars sedan ökningen började enligt analysen. Tomt för lagade." },
+    { term: "Topp % i nätet", text: "Andel av alla importerade mätare som har samma eller högre nivå just nu. 1 % = bland de högsta i nätet. Rosa när mätaren hör till de 5 % högsta." },
+    { term: "Trend", text: "Median senaste 14 dagarna mot dagarna 15–45 bakåt. ▲ ökar / ▼ sjunker när skillnaden är minst 15 % (och minst 2 i nivå), annars ● stabil." },
+    { term: "Månadskolumner", text: "Månadens median av nivåvärdet, färgad som värmekarta: vitt under 12, ljust orange 12–35, orange 35–100, rött från 100." },
+    { term: "Smart koll", text: "Efter varje import: växer eller föll tillbaka sedan förra avläsningen, slutat skicka, smygande ökning över månader, kommer och går, igen efter lagning, troligen inte läcka (säsong, pump, mätarbyte, hela gatan samma dag, störmiljö, DRY) och Kamstrup mot LeakSök. Ändrar aldrig status; visas i Vad mätaren visar." },
+    { term: "Sida / Ledning", text: "Kommun eller kund. Huvudledning/Servis kommer från ditt beslut (AV/SV). Med frågetecken (Huvudledning?, Servis?) är det analysens gissning utifrån grannarna, inte konstaterat." },
   ];
 
-  function fileName(date = new Date(), count) {
+  function fileName(date = new Date(), count, listName = "") {
     const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    return `Leaksok-Arbetslista-${day}${count ? `-${count}-matare` : ""}.xlsx`;
+    const slug = String(listName || "Arbetslista").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "Arbetslista";
+    return `Leaksok-${slug}-${day}${count ? `-${count}-matare` : ""}.xlsx`;
   }
 
-  return { buildWorkbook, rowFor, statusText, fileName, DEFINITIONS };
+  return { buildWorkbook, situationBoard, rowFor, statusText, fileName, DEFINITIONS };
 }));
 

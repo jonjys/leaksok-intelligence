@@ -19,9 +19,8 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
     await page.screenshot({path:'test-results/studio-list-desktop.png',fullPage:true});
     await page.locator('button[data-view="map"]').click();
     await page.waitForFunction(()=>{
-      const a=document.querySelector('.brief-stats [data-list="dispatch"]'),b=document.querySelector('.brief-stats [data-field-lane]');
-      // Fältidentiteten (src/brand.css): Åk ut signalrött, Kontrollera först bläck, även i kartvyn.
-      return a&&b&&getComputedStyle(a).backgroundColor==='rgb(232, 53, 31)'&&getComputedStyle(b).backgroundColor==='rgb(11, 26, 46)';
+      const a=document.querySelector('.brief-stats [data-list="dispatch"]'),b=document.querySelector('.brief-stats [data-list="fresh"]');
+      return a&&b&&getComputedStyle(a).backgroundColor==='rgb(232, 53, 31)'&&getComputedStyle(b).backgroundColor==='rgb(255, 176, 0)';
     });
     await page.locator('#rows tr.row').first().locator('[data-mark]').check();
     const before=await page.evaluate(()=>({focus:state.focusId,marked:[...state.marked]}));

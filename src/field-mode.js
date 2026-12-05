@@ -5,6 +5,7 @@
 (function (root) {
   const phone = root.matchMedia("(max-width: 760px)");
   const MAX_CARDS = 8;
+  const POOLED_MIN_STRENGTH = 5; // svagare gemensamma ökningar visas i listan, inte som kort
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const num = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString("sv-SE", { maximumFractionDigits: d }) : "–");
   const short = (m) => String(m.address || m.id).replace(/\s+\d{3}\s?\d{2}$/, "");
@@ -140,6 +141,41 @@
     return `<svg class="today-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${line(before, "#C9C1B4", 3)}${line(after, color, 4)}<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="5" fill="${color}"/></svg>`;
   }
 
+  // Smart koll (src/insights.js): viktigaste fyndet per mätare.
+  const SMART_ORDER = ["leak", "not_leak", "change", "kamstrup", "scale"];
+  const SMART_KICKER = { leak: "Läckmönster", not_leak: "Troligen inte läcka?", change: "Sedan igår", kamstrup: "Kamstrup", scale: "Skala" };
+  const topSmart = (m) => (m.insights || []).filter((i) => !["new_signal", "we_first"].includes(i.code))
+    .sort((a, b) => SMART_ORDER.indexOf(a.group) - SMART_ORDER.indexOf(b.group))[0] || null;
+
+  // Sedan igår: fyra stora siffror överst. Varje siffra öppnar sin lista.
+  // Siffrorna är listornas egna antal, så ett tryck visar exakt lika många.
+  function digestHtml(s, a) {
+    if (!s.insights) return "";
+    const count = (key) => s.meters.filter((m) => a.inList(m, key)).length;
+    const tile = (target, label, cls) => `<button type="button" class="dg ${cls}" data-f="list" data-target="${target}"><b>${num(count(target))}</b><span>${label}</span></button>`;
+    return `<div class="today-digest" role="group" aria-label="Sedan igår"><p>Sedan igår</p><div>
+      ${tile("today", "Nya", "dg-new")}${tile("growing", "Växer", "dg-grow")}${tile("quieted", "Föll tillbaka", "dg-quiet")}${tile("stopped", "Slutat skicka", "dg-stop")}
+    </div></div>`;
+  }
+
+  // Smart koll: grupper med de tre viktigaste mätarna och en knapp till listan.
+  const SMART_GROUPS = [
+    ["slow", "Smygande & återkommande", "Växer långsamt, kommer och går, eller igen efter lagning.", "s-leak", (m) => (m.insights || []).find((i) => ["creeping", "recurring", "releak"].includes(i.code))],
+    ["not_leak", "Troligen inte läcka?", "Åk ut och Misstänk med en annan trolig förklaring. Kontrollera den först.", "s-not_leak", (m) => (m.insights || []).find((i) => i.group === "not_leak")],
+    ["kamstrup", "Kamstrup säger annat", "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår.", "s-kamstrup", (m) => (m.insights || []).find((i) => ["kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"].includes(i.code))],
+  ];
+  function smartHtml(s, a) {
+    const cards = SMART_GROUPS.map(([target, title, hint, cls, pick]) => {
+      const all = s.meters.filter((m) => a.inList(m, target)).sort((x, y) => y.priority - x.priority);
+      if (!all.length) return "";
+      const rows = all.slice(0, 3).map((m) => { const i = pick(m); return `<button type="button" class="smart-row" data-meter="${esc(m.id)}" data-f="map"><b>${esc(short(m))}</b><small>${esc(i ? `${i.tag} · ${clip(i.text, 90)}` : clip(m.summary, 90))}</small></button>`; }).join("");
+      return `<article class="smart-card ${cls}" data-smart="${target}"><header><b>${num(all.length)}</b><div><h3>${esc(title)}</h3><p>${esc(hint)}</p></div></header>
+        <div class="smart-rows">${rows}</div>
+        ${all.length > 3 ? `<button type="button" class="smart-more" data-f="list" data-target="${target}">Visa alla ${num(all.length)}</button>` : ""}</article>`;
+    }).join("");
+    return cards ? `<p class="today-sec">Smart koll</p>${cards}` : "";
+  }
+
   function meterCard(m, kind, ai = null) {
     const a = app();
     const onset = a.onsetOf(m);
@@ -152,6 +188,9 @@
       : kind === "fresh" ? `<span class="tag t-amber">Nytt${onset ? ` · ${esc(dayFmt.format(onset))}` : ""}</span>`
       : `<span class="tag t-ink">${esc(root.LeakMeterView?.statuses?.[m.category]?.label || "Granskas")}</span>`);
     if (m.codes?.leak) tags.push(`<span class="tag t-ink">LEAK-kod</span>`);
+    if (m.pooledSignal) tags.push(`<span class="tag t-blue">${esc(POOLED_LABEL[m.pooledSignal.type] || "Område")}</span>`);
+    const smart = topSmart(m);
+    if (smart) tags.push(`<span class="tag t-smart s-${esc(smart.group)}">${esc(smart.tag)}</span>`);
     const why = ai?.nextCheck
       ? `<p class="why ai-why"><b>${ai.traceable ? "Börja här" : "Verifiera först"}:</b> ${esc(clip(ai.nextCheck, 160))}</p>${ai.traceable ? "" : `<p class="why ai-note">AI angav inga spårbara belägg. Jämför med kurvan innan du agerar.</p>`}`
       : `<p class="why">${esc(clip(m.summary, 150))}</p>`;
@@ -162,6 +201,7 @@
       <div class="today-value"><div class="big">${num(value, 1)}${Number.isFinite(from) ? ` <span>från ${num(from, 1)}</span>` : ""}</div>${Number.isFinite(pct) ? `<div class="pct">${pct >= 0 ? "+" : "−"}${num(Math.abs(pct))} %</div>` : ""}</div>
       ${spark(m, onset, color)}
       ${why}
+      ${smart ? `<p class="smart-line s-${esc(smart.group)}"><b>${esc(SMART_KICKER[smart.group] || "Smart koll")}</b> ${esc(clip(smart.text, 170))}</p>` : ""}
       <div class="today-actions"><button type="button" data-f="nav" class="dark">Kör hit</button><button type="button" data-f="add"${inList ? " disabled" : ""}>${inList ? "I listan" : "+ Lista"}</button><button type="button" data-f="chart">Graf</button><button type="button" data-f="map">Karta</button></div>
     </article>`;
   }
@@ -173,6 +213,19 @@
       <p class="why">${esc(signal.summary)}</p>
       ${signal.action ? `<p class="why strong">${esc(signal.action)}</p>` : ""}
       <div class="today-actions"><button type="button" data-f="area" data-area-signal="${esc(signal.id)}" class="light">Visa på karta</button></div>
+    </article>`;
+  }
+
+  // Gemensam ökning från den samlade områdesanalysen: typ, styrka, start och var
+  // man börjar lyssna. Huvudledning? betyder att höjningen avtar utåt från en punkt.
+  const POOLED_LABEL = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring", single_source: "Enskild källa · SV?" };
+  function pooledCard(f) {
+    return `<article class="today-card area pooled" data-pooled-card="${esc(f.id)}">
+      <div class="today-tags"><span class="tag t-white">${esc(POOLED_LABEL[f.type] || "Område")}</span><span class="tag t-ink">${num(f.risingBuildings)} adresser · ${f.pattern === "growing" ? "växer" : "steg"}</span></div>
+      <h3>${esc(short({ address: f.peak.address }))}</h3>
+      <p class="why">${esc(clip(f.summary, 260))}</p>
+      <p class="why strong">${esc(clip(f.action, 180))}</p>
+      <div class="today-actions"><button type="button" data-f="area" data-pooled="${esc(f.id)}" class="light">Visa på karta</button></div>
     </article>`;
   }
 
@@ -242,7 +295,9 @@
     const dispatch = s.meters.filter((m) => m.category === "dispatch" && usable(m)).sort((x, y) => y.priority - x.priority);
     const fresh = s.meters.filter((m) => m.category === "suspect_auto" && a.isFresh(m) && usable(m)).sort((x, y) => y.priority - x.priority);
     const freshCount = s.meters.filter((m) => a.inList(m, "fresh")).length; // samma som listan Nytt 14 dagar
-    const areas = (s.areaSignals || []).filter((g) => !g.broad);
+    const pooledGroups = (s.pooledSignals?.findings || []).filter((f) => ["main_line", "shared_source"].includes(f.type) && f.strength >= POOLED_MIN_STRENGTH);
+    // Den samlade analysen ersätter de äldre områdeskorten när den har något att visa.
+    const areas = pooledGroups.length ? [] : (s.areaSignals || []).filter((g) => !g.broad);
     const { html: aiHtml, ranks } = aiPanel(s);
 
     // AI-ordningen först när en aktuell plan finns, sedan regelmotorns kort.
@@ -252,6 +307,7 @@
     const cards = [
       ...ranked.map(({ m, r }) => ({ id: m.id, html: meterCard(m, kindOf(m), r), from: m.category === "dispatch" ? "dispatch" : "fresh" })),
       ...dispatch.filter((m) => !seen.has(m.id)).map((m) => ({ id: m.id, html: meterCard(m, "dispatch"), from: "dispatch" })),
+      ...pooledGroups.slice(0, 3).map((f) => ({ id: `pooled:${f.id}`, html: pooledCard(f), from: "area" })),
       ...areas.slice(0, 3).map((g) => ({ id: `area:${g.id}`, html: areaCard(g), from: "area" })),
       ...fresh.filter((m) => !seen.has(m.id)).map((m) => ({ id: m.id, html: meterCard(m, "fresh"), from: "fresh" })),
     ];
@@ -265,10 +321,21 @@
     const warn = s.storageError ? `<div class="today-warn"><b>Historiken kunde inte sparas på telefonen.</b> Den finns kvar tills du stänger appen. Spara en säkerhetskopia under Mer.</div>`
       : ageHours > 30 ? `<div class="today-warn"><b>Exporten är från ${esc(stamp)}.</b> Importera dagens fil för att se nya signaler.</div>` : "";
     const meterCards = shown.filter((c) => c.from !== "area").length;
+    // Störst pågående: starka ökningar som började för mer än 14 dagar sedan.
+    // De försvinner annars ur Nytt men kan vara samma läckor som Kamstrup listar.
+    const ongoing = s.meters.filter((m) => m.category === "suspect_auto" && usable(m) && !a.isFresh(m) && !shownIds.has(m.id) && m.upFinding)
+      .sort((x, y) => y.priority - x.priority).slice(0, 5);
+    const sinceOf = (m) => { const f = m.upFinding; const at = f?.onset?.at || f?.ref?.to || f?.now?.from; return at instanceof Date ? `sedan ${dayFmt.format(at)}` : ""; };
+    const ongoingHtml = ongoing.length ? `<p class="today-sec">Störst pågående</p><div class="today-rows">${ongoing.map((m) => `<button type="button" class="today-row" data-meter="${esc(m.id)}" data-f="map"><b>${esc(short(m))}</b><span>${num(m.finding?.ref?.level, 0)} → ${num(m.latest?.value, 0)}</span><small>${esc(sinceOf(m))}</small></button>`).join("")}</div>` : "";
+    // Nya LEAK-koder: flöde efter mätaren, alltså kundsidan. En rad, ingen läcksökning.
+    const newLeak = s.meters.filter((m) => m.codes?.leakNew && m.category === "customer_side" && usable(m)).length;
+    const alwaysFlow = s.meters.filter((m) => m.category === "always_flow").length;
+    const leakHtml = newLeak || alwaysFlow ? `<div class="today-leak"><button type="button" data-f="list" data-target="customer_side"><b>${num(newLeak)}</b> nya LEAK-koder · efter mätaren, kundkontakt</button>${alwaysFlow ? `<span>${num(alwaysFlow)} mätare med ständigt flöde (höghus m.m.) visas inte</span>` : ""}</div>` : "";
     el.innerHTML = `<div class="today-head">
         <p class="kicker">Export ${esc(stamp)}</p>
         <h2>${meterCards ? `${meterCards} att lyssna på idag` : "Inget nytt att lyssna på"}</h2>
         <p>${num(s.meters.length)} mätare kollade · ${num(newToday)} nya signaler i dag</p>
+        ${digestHtml(s, a)}
       </div>
       ${warn}
       <div class="today-blocks">
@@ -278,6 +345,9 @@
       </div>
       ${aiHtml}
       ${shown.length ? `<p class="today-sec">Börja här</p>${shown.map((c) => c.html).join("")}` : `<p class="today-sec">Inga Åk ut eller nya ökningar de senaste 14 dagarna.</p>`}
+      ${smartHtml(s, a)}
+      ${ongoingHtml}
+      ${leakHtml}
       ${dispatchLeft ? `<button type="button" class="today-more" data-f="list" data-target="dispatch">Visa alla ${num(dispatch.length)} i Åk ut</button>` : ""}
       ${freshLeft ? `<button type="button" class="today-more" data-f="list" data-target="fresh">Visa alla ${num(freshCount)} i Nytt 14 dagar</button>` : ""}`;
   }

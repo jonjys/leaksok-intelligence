@@ -7,6 +7,7 @@
   root.LeakHistory = api;
 }(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const DAY = 86400000;
+  const CODE_WINDOW_DAYS = 60; // fönster för hur ofta LEAK-koden förekommer
 
   function validDate(value) {
     if (value == null || value === "") return null;
@@ -91,6 +92,12 @@
   function summarize(id, rawRows, exports, sources) {
     const count = rawRows.length;
     const latestRow = normalizeRow(rawRows[count - 1], exports[count - 1], sources[count - 1]);
+    // Raden från den föregående exporten (annan exporttid). Visar vad som är nytt
+    // sedan dess: Kamstrups rang, ljudhändelser och infokoder.
+    let previousRow = null;
+    for (let i = count - 2; i >= 0; i--) {
+      if (exports[i] && exports[count - 1] && exports[i].getTime() < exports[count - 1].getTime()) { previousRow = normalizeRow(rawRows[i], exports[i], sources[i]); break; }
+    }
     let identity = latestRow;
     for (let i = count - 1; i >= 0 && !identity.address; i--) {
       if (rawRows[i].address) identity = normalizeRow(rawRows[i], exports[i], sources[i]);
@@ -130,6 +137,21 @@
       if (reading.value < day.value) { day.value = reading.value; day.date = reading.readAt; }
     }
     const series = [...days.values()];
+    // Infokod över tid. LEAK betyder att vattnet inte stått still en hel timme
+    // senaste dygnet (flöde efter mätaren). Står koden i de flesta exporter är
+    // det byggnadens normala förbrukning, inte en ny händelse.
+    const lastExport = exports[count - 1];
+    // En export räknas en gång: samma fil importerad två gånger ändrar inget.
+    const byExport = new Map();
+    for (let i = 0; i < count; i++) if (exports[i]) byExport.set(exports[i].getTime(), /\bLEAK\b/i.test(String(rawRows[i].infoCode || "")));
+    const perExport = [...byExport].sort((x, y) => x[0] - y[0]);
+    let codeRows = 0, leakRows = 0, leakSince = null;
+    for (const [at, leak] of perExport) {
+      if (lastExport - at > CODE_WINDOW_DAYS * DAY) continue;
+      codeRows++;
+      if (leak) leakRows++;
+    }
+    for (let i = perExport.length - 1; i >= 0 && perExport[i][1]; i--) leakSince = new Date(perExport[i][0]);
     return {
       id,
       serial: identity.serial || (/^\d+$/.test(id) ? id : ""),
@@ -137,6 +159,7 @@
       area: identity.area || "",
       rowCount: count,
       latestRow,
+      previousRow,
       series,
       readingCount: readings.size,
       reexports: count - readings.size - missingValues - undated,
@@ -145,6 +168,7 @@
       missingValues,
       firstExport: exports[0],
       lastExport: exports[count - 1],
+      codeHistory: { windowDays: CODE_WINDOW_DAYS, rows: codeRows, leakRows, leakSince },
     };
   }
 

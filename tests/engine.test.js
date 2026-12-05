@@ -79,9 +79,12 @@ test("A fresh, clearly sustained relative rise can justify a field check below 7
   const dry = analyze(samples, { info: samples.map(() => "DRY") });
   assert.notEqual(dry.category, "dispatch");
   assert.ok(dry.field.blockers.some(b => b.key === "dry"));
-  const leak = analyze(samples, { info: samples.map(() => "LEAK") });
-  assert.equal(leak.category, "customer_side");
+  const leak = analyze(samples, { info: samples.map((_, i) => i >= samples.length - 3 ? "LEAK" : "") });
+  assert.equal(leak.category, "customer_side", "Ny LEAK-kod: flöde efter mätaren, inte ledningsfall");
   assert.equal(leak.field, null);
+  const always = analyze(samples, { info: samples.map(() => "LEAK") });
+  assert.equal(always.category, "always_flow", "LEAK i nästan varje export: vattnet går alltid (höghus)");
+  assert.equal(always.field, null);
 });
 
 test("4. observerad återgång 5 → 100 → 5 är tillfällig topp", () => {
@@ -232,9 +235,19 @@ test("14. nollställning bedömer bara avläsningar efter tidpunkten", () => {
 });
 
 test("15. infokoder: LEAK/BURST efter mätare, akustisk Läckage är inte LEAK, DRY är inte kontaktfel", () => {
-  const leak = analyze(flat(9, 10), { info: flat("LEAK", 10) });
+  const leak = analyze(flat(9, 10), { info: [...flat("", 7), ...flat("LEAK", 3)] });
   assert.equal(leak.category, "customer_side");
-  assert.match(leak.summary, /^Infokod LEAK/);
+  assert.equal(leak.codes.leakNew, true);
+  assert.match(leak.summary, /^Ny LEAK-kod sedan/);
+  assert.ok(leak.observations.some((o) => /efter mätaren \(kundsidan\), inte servis eller huvudledning/.test(o)));
+  const always = analyze(flat(9, 10), { info: flat("LEAK", 10) });
+  assert.equal(always.category, "always_flow");
+  assert.equal(always.codes.alwaysFlow, true);
+  assert.match(always.summary, /^Ständigt flöde: LEAK-kod i 100 %/);
+  const sometimes = analyze(flat(9, 10), { info: [...flat("LEAK", 6), ...flat("", 4)] });
+  assert.equal(sometimes.category, "always_flow", "Ofta LEAK men inte i dag: fortfarande ett hus där vattnet nästan alltid går");
+  const burst = analyze(flat(9, 10), { info: [...flat("LEAK", 9), "BURST, LEAK"] });
+  assert.equal(burst.category, "customer_side", "BURST visas även i hus med ständigt flöde");
   const acoustic = analyze([...flat(12, 10), ...flat(45, 8)], { events: [...flat("", 10), ...flat("Läckage", 8)] });
   assert.equal(acoustic.codes.leak, false);
   assert.equal(acoustic.codes.acousticLeak, true);

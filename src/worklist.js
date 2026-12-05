@@ -121,7 +121,7 @@
       }
       if (act === "export") {
         const ids = known().filter((e) => picked.has(e.id)).map((e) => e.id);
-        exportMeters(ids, "valda i arbetslistan");
+        exportMeters(ids, "valda i arbetslistan", { listName: "Arbetslista" });
       }
       if (act === "copy") copy(known().filter((e) => picked.has(e.id)).map((e) => api.getMeter(e.id)));
     });
@@ -152,10 +152,12 @@
     }
 
     // Confirmation with the exact count before any file is created.
-    function exportMeters(ids, source) {
+    let pendingListName = "";
+    function exportMeters(ids, source, { listName = "" } = {}) {
       const meters = ids.map((id) => api.getMeter(id)).filter(Boolean);
       if (!meters.length) { api.notify?.("Inga mätare valda. Markera mätare först – exporten tar aldrig med alla automatiskt."); return; }
       pending = meters;
+      pendingListName = listName;
       const preview = meters.slice(0, 8).map((m) => `<li>${esc(m.address)} <span class="sub">${esc(m.serial || m.id)}</span></li>`).join("");
       exportDialog.innerHTML = `
         <form method="dialog">
@@ -166,7 +168,7 @@
             <label><input type="radio" name="exportSort" value="priority" checked> Prioritet</label>
             <label><input type="radio" name="exportSort" value="address"> Adress A–Ö</label>
           </fieldset>
-          <p class="small">Blad: <b>Arbetslista</b> (utskrift, en sida bred) och <b>Analysunderlag</b> (jämförelser, perioder, datakvalitet) samt <b>Definitioner</b>.</p>
+          <p class="small">Blad: <b>Läget</b> (färgad översikt med status, nivå, trend och 12 månader – öppnas först), <b>Arbetslista</b> (utskrift, en sida bred), <b>Analysunderlag</b> och <b>Definitioner</b>.</p>
           <p class="form-error" role="alert"></p>
           <button type="submit" class="primary" data-act="download">Ladda ner Excel (${meters.length} mätare)</button>
         </form>`;
@@ -185,13 +187,13 @@
         button.textContent = "Skapar Excel…";
         const sort = exportDialog.querySelector('input[name="exportSort"]:checked')?.value || "priority";
         const exportedAt = new Date();
-        const workbook = root.LeakFieldExport.buildWorkbook(pending, { labels: api.getLabels(), exportedAt, sort });
+        const workbook = root.LeakFieldExport.buildWorkbook(pending, { labels: api.getLabels(), exportedAt, sort, listName: pendingListName, population: api.getPopulation?.() || pending });
         const bytes = await root.LeakXlsx.write(workbook);
         const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = root.LeakFieldExport.fileName(exportedAt, pending.length);
+        a.download = root.LeakFieldExport.fileName(exportedAt, pending.length, pendingListName);
         document.body.appendChild(a);
         a.click();
         a.remove();

@@ -26,10 +26,11 @@ test("arbetsboken har rätt blad, tabeller, frysning, validering och utskrift", 
   const labels = { "00012345": { comment: "=SUM(A1) kolla ventil" } };
   const bytes = await Xlsx.write(FieldExport.buildWorkbook(chosen, { labels, exportedAt: new Date("2026-09-21T07:00:00") }));
   const parts = unzip(bytes);
-  assert.match(parts["xl/workbook.xml"], /<sheet name="Arbetslista" sheetId="1"/);
-  assert.match(parts["xl/workbook.xml"], /<sheet name="Analysunderlag" sheetId="2"/);
-  assert.match(parts["xl/workbook.xml"], /_xlnm.Print_Titles" localSheetId="0">'Arbetslista'!\$1:\$1/);
-  const list = parts["xl/worksheets/sheet1.xml"];
+  assert.match(parts["xl/workbook.xml"], /<sheet name="Läget" sheetId="1"/);
+  assert.match(parts["xl/workbook.xml"], /<sheet name="Arbetslista" sheetId="2"/);
+  assert.match(parts["xl/workbook.xml"], /<sheet name="Analysunderlag" sheetId="3"/);
+  assert.match(parts["xl/workbook.xml"], /_xlnm.Print_Titles" localSheetId="1">'Arbetslista'!\$1:\$1/);
+  const list = parts["xl/worksheets/sheet2.xml"];
   assert.match(list, /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/);
   assert.match(list, /<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"\/>/);
   assert.match(list, /<pageSetUpPr fitToPage="1"\/>/);
@@ -58,10 +59,10 @@ test("arbetsboken har rätt blad, tabeller, frysning, validering och utskrift", 
   assert.equal(c[`A${formulaRow}`], '=HYPERLINK("http://x")');
   assert.match(xf[c[`A${formulaRow}@s`]], /quotePrefix="1"/);
   assert.doesNotMatch(list, /<f>/, "No formulas anywhere");
-  const analysis = cells(parts["xl/worksheets/sheet2.xml"]);
+  const analysis = cells(parts["xl/worksheets/sheet3.xml"]);
   assert.equal(analysis.A1, "Adress");
   assert.ok(Object.values(analysis).includes("P = E/F − 1"));
-  assert.match(parts["xl/worksheets/sheet2.xml"], /<pane xSplit="1" ySplit="1"/);
+  assert.match(parts["xl/worksheets/sheet3.xml"], /<pane xSplit="1" ySplit="1"/);
   assert.match(parts["[Content_Types].xml"], /table\+xml/);
 });
 
@@ -79,7 +80,7 @@ test("exakt de valda mätarna exporteras i vald ordning", async () => {
   const all = meters();
   const chosen = all.filter((m) => m.id !== "2");
   const parts = unzip(await Xlsx.write(FieldExport.buildWorkbook(chosen, { sort: "address" })));
-  const c = cells(parts["xl/worksheets/sheet1.xml"]);
+  const c = cells(parts["xl/worksheets/sheet2.xml"]);
   assert.deepEqual([c.A2, c.A3], ["HÖGVÄGEN 3 TUMBA 14730", "LÅGNIVÅVÄGEN 1 TUMBA 14730"]);
   assert.equal(c.A4, undefined);
 });
@@ -93,4 +94,54 @@ test("export och app använder samma analysvärden", async () => {
   assert.equal(row.refLevel, m.finding.ref.level);
   assert.equal(row.P, m.excel.P);
   assert.match(row.refPeriod, /1 sep–20 sep 2026, 20 avläsningar/);
+});
+
+test("lägesbladet: titel, block, filter, datastapel, värmekarta och lagade sist", async () => {
+  const all = meters();
+  const labels = {
+    "3": { type: "repaired", repairedDate: "2026-09-18", confirmedDate: "2026-09-16", lineType: "SV", comment: "=1+1 servis bytt" },
+    "00012345": { type: "leak", confirmedDate: "2026-09-19", lineType: "AV" },
+  };
+  const wb = FieldExport.buildWorkbook(all, { labels, listName: "Åk ut", population: all, exportedAt: new Date("2026-09-21T07:00:00") });
+  assert.deepEqual(wb.sheets.map((s) => s.name), ["Läget", "Arbetslista", "Analysunderlag", "Definitioner"]);
+  const parts = unzip(await Xlsx.write(wb));
+  const board = parts["xl/worksheets/sheet1.xml"];
+  const c = cells(board);
+  assert.equal(c.A1, "ÅK UT · LÄGET JUST NU");
+  assert.match(board, /<mergeCell ref="A1:X1"\/>/);
+  assert.match(board, /showGridLines="0"/);
+  assert.match(board, /<pane xSplit="1" ySplit="6" topLeftCell="B7" activePane="bottomRight" state="frozen"\/>/);
+  assert.match(board, /<autoFilter ref="A6:X9"\/>/);
+  assert.match(board, /<conditionalFormatting sqref="H7:H9"><cfRule type="dataBar"/);
+  assert.doesNotMatch(board, /<f>/, "Inga formler");
+  assert.deepEqual(["A6", "B6", "C6", "D6", "E6", "F6", "G6", "H6", "I6", "J6", "W6", "X6"].map((r) => c[r]),
+    ["Adress", "Status", "Sida", "Ledning", "Konstaterad", "Lagad", "Dagar", "Nivå nu", "Topp % i nätet", "Trend", "Vad mätaren visar", "Nästa steg / kommentar"]);
+  assert.deepEqual(["K6", "V6"].map((r) => c[r]), ["okt", "sep"], "Tolv månader bakåt, senaste månaden sist");
+  assert.equal(c.A7, "LÅGNIVÅVÄGEN 1 TUMBA 14730", "Aktiv läcka först");
+  assert.equal(c.B7, "Aktiv läcka");
+  assert.equal(c.D7, "Huvudledning");
+  assert.equal(c.A9, "HÖGVÄGEN 3 TUMBA 14730", "Lagad sist");
+  assert.equal(c.B9, "Lagad");
+  assert.equal(c.D9, "Servis");
+  assert.equal(c.X9, "=1+1 servis bytt");
+  const styles = parts["xl/styles.xml"];
+  const xf = [...styles.match(/<cellXfs[\s\S]*<\/cellXfs>/)[0].matchAll(/<xf [^>]*>/g)].map((m) => m[0]);
+  assert.match(xf[c["X9@s"]], /quotePrefix="1"/, "Formelliknande kommentar blir text");
+  for (const r of [7, 8, 9]) assert.ok(c[`I${r}`] > 0 && c[`I${r}`] <= 1, "Topp % är en andel 0–1");
+  assert.equal(c.A4, 0, "Block: Åk ut");
+  assert.equal(c.C4, 1, "Block: aktiva läckor");
+  assert.equal(c.Q4, 1, "Block: lagade");
+  assert.ok(Math.abs(c.E7 - Xlsx.excelSerial(new Date("2026-09-19T00:00:00"))) < 1, "Konstaterad som datum");
+  assert.equal(FieldExport.fileName(new Date("2026-12-01T08:00:00"), 12, "Åk ut"), "Leaksok-Ak-ut-2026-12-01-12-matare.xlsx");
+  assert.equal(FieldExport.fileName(new Date("2026-12-01T08:00:00"), 3), "Leaksok-Arbetslista-2026-12-01-3-matare.xlsx");
+});
+
+test("lägesbladet: topp % räknas mot hela nätet, inte bara urvalet", () => {
+  const all = meters();
+  const one = all.filter((m) => m.id === "00012345");
+  const alone = FieldExport.situationBoard(one, { population: one });
+  const inNet = FieldExport.situationBoard(one, { population: all });
+  const top = (sheet) => sheet.rows[6].cells.find((x) => x.c === 8).value;
+  assert.equal(top(alone), 1);
+  assert.ok(top(inNet) < 1 && top(inNet) > 0);
 });
