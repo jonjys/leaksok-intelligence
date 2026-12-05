@@ -163,6 +163,18 @@ dialog .eyebrow, .eyebrow { color: var(--red); font-weight: 900; }
   body.has-focus .brief .area-signals { margin-top: 4px; }
 }
 
+/* Låga skärmar (upp till 800 px höga) med vald mätare: lägesbilden med Sedan
+   igår och Smart koll-raden hålls kompakt så att kartan syns hel även när
+   teckensnittet är något högre än i utvecklingsmiljön. */
+@media (min-width: 761px) and (max-height: 800px) {
+  body.has-focus .brief { padding: 8px 12px; gap: 4px; }
+  body.has-focus .brief-heading h2 { font-size: 20px; margin: 0; }
+  body.has-focus .brief-date { margin: 0; }
+  body.has-focus .brief-stats button { min-height: 40px; padding: 4px 8px; }
+  body.has-focus .brief .area-signals { margin-top: 0; padding-top: 2px; }
+  body.has-focus .brief .area-signals > summary { padding: 4px 8px; min-height: 0; }
+}
+
 /* Smart koll-taggar i listan. */
 .tag.smart-tag { font-weight: 800; border: 0; }
 .tag.smart-leak { background: var(--red); color: #fff; }
