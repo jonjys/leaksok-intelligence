@@ -54,7 +54,7 @@
   }
 
   /* Pure SVG string. meter: engine result. Returns { svg, points, xOf } */
-  function buildSvg(meter, { width = 640, height = 260, period = "all", compare = "previous", compact = false } = {}) {
+  function buildSvg(meter, { width = 640, height = 260, period = "all", compare = "previous", compact = false, animate = false } = {}) {
     const all = meter.series || [];
     const latestExport = meter.excel?.exportDate || all[all.length - 1]?.date;
     const endBase = all.length ? all[all.length - 1].date : latestExport;
@@ -149,17 +149,27 @@
       const x = xOf(e.to).toFixed(1);
       parts.push(`<g class="ch-repair"><line x1="${x}" x2="${x}" y1="${top}" y2="${bottom}"/><text x="${x}" y="${top + 10}" text-anchor="${+x > (left + right) / 2 ? "end" : "start"}" dx="${+x > (left + right) / 2 ? -4 : 4}">Trolig lagning</text><title>Trolig lagning ${esc(e.dropDay)}: ${num(e.plateau)} → ${num(e.after)}, förhöjd i ${e.plateauDays} dagar</title></g>`);
     }
-    parts.push(`<path d="${path}" class="ch-line"/>`);
+    // Mjukt färgfält under kurvan, ett fält per sammanhängande period (inga fält över luckor).
+    let area = "", run = [];
+    const flush = () => { if (run.length > 1) area += `M${run[0].x.toFixed(1)},${bottom}${run.map((q) => `L${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("")}L${run[run.length - 1].x.toFixed(1)},${bottom}Z`; run = []; };
+    visible.forEach((p, i) => {
+      if (i > 0 && History.calendarDays(visible[i - 1].date, p.date) > gapLimit) flush();
+      run.push({ x: xOf(p.date), y: yOf(p.value) });
+    });
+    flush();
+    if (area) parts.push(`<defs><linearGradient id="ch-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b6f8a" stop-opacity=".26"/><stop offset="1" stop-color="#1b6f8a" stop-opacity="0"/></linearGradient></defs><path d="${area}" class="ch-area" fill="url(#ch-fade)"/>`);
+    parts.push(`<path d="${path}" class="ch-line" pathLength="1"/>`);
     const r = visible.length > 120 ? 1.6 : visible.length > 60 ? 2.2 : 3;
     visible.forEach((p, i) => {
       const last = i === visible.length - 1;
       parts.push(`<circle cx="${xOf(p.date).toFixed(1)}" cy="${yOf(p.value).toFixed(1)}" r="${last ? 5 : r}" class="ch-dot${last ? " last" : ""}" data-day="${History.dayKey(p.date)}" data-value="${p.value}"><title>${esc(Engine.fmtDate(p.date))}: ${num(p.value)}${p.readings > 1 ? ` (lägsta av ${p.readings} avläsningar)` : ""}</title></circle>`);
     });
+    if (visible.length) { const q = visible[visible.length - 1]; parts.push(`<circle cx="${xOf(q.date).toFixed(1)}" cy="${yOf(q.value).toFixed(1)}" r="5" class="ch-ring" aria-hidden="true"/>`); }
     if (cmp.reference && cmp.reference.date >= start) {
       parts.push(`<circle cx="${xOf(cmp.reference.date).toFixed(1)}" cy="${yOf(cmp.reference.value).toFixed(1)}" r="7" class="ch-compare"><title>Jämförelse: ${esc(Engine.fmtDate(cmp.reference.date))} ${num(cmp.reference.value)}</title></circle>`);
     }
     const aria = `Brusvärde för ${meter.address || meter.id}, ${visible.length} avläsningar ${Engine.fmtPeriod(visible[0]?.date, lastPoint.date)}. Senaste ${num(lastPoint.value)}.`;
-    const svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" preserveAspectRatio="none" role="img" aria-label="${esc(aria)}">${parts.join("")}<line class="ch-cursor" y1="${top}" y2="${bottom}" x1="0" x2="0" visibility="hidden"/></svg>`;
+    const svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="100%" preserveAspectRatio="none"${animate ? ' class="ch-animate"' : ""} role="img" aria-label="${esc(aria)}">${parts.join("")}<line class="ch-cursor" y1="${top}" y2="${bottom}" x1="0" x2="0" visibility="hidden"/></svg>`;
     return { svg, points: visible.map((p) => ({ ...p, x: xOf(p.date), y: yOf(p.value) })), comparison: cmp, coverage: History.coverage(visible, start, end), start, end };
   }
 
@@ -180,7 +190,11 @@
       const box = stage.getBoundingClientRect();
       const width = Math.max(280, Math.round(box.width || 640));
       const height = Math.max(compact ? 150 : 220, Math.round(box.height || (compact ? 190 : 300)));
-      const built = buildSvg(meter, { width, height, period: state.period, compare: state.compare, compact });
+      // Linjen ritas upp bara när mätare eller period byts, inte vid storleksändring eller omritning.
+      const drawKey = `${meter.id}|${state.period}|${compact}`;
+      const animate = state.drawKey !== drawKey;
+      state.drawKey = drawKey;
+      const built = buildSvg(meter, { width, height, period: state.period, compare: state.compare, compact, animate });
       stage.innerHTML = built.svg;
       container.querySelector(".ch-cmp").textContent = compareText(built.comparison);
       const covered = built.coverage;

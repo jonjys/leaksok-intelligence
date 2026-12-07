@@ -317,7 +317,7 @@
         // från en tidigare import sparas ändå.
         const saved = state.historyDirty || state.storageError ? await persist(true) : true;
         if (background) setImportStatus(previousStatus);
-        else setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
+        else setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}${rhythmNote()}`);
         if (!background || errors.length) renderImportLog(warnings, errors);
         renderSource();
         return { saved, accepted: saved ? accepted : [], rejected, added, updated, duplicates, errors };
@@ -338,7 +338,7 @@
         return { saved: false, accepted: [] };
       }
       const saved = state.historyDirty || state.storageError ? await persist(true) : true;
-      setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}`);
+      setImportStatus(`${outcome} · ${state.meters.length.toLocaleString("sv-SE")} mätare. ${saved ? "Sparat på denna enhet." : state.storageError}${rhythmNote()}`);
       renderImportLog(warnings, errors);
       renderSource();
       reviewAfter = saved;
@@ -350,6 +350,8 @@
       if (reviewAfter) window.LeakAI?.onWorkspace();
     }
   }
+  // Måndag–fredag: helger är inte saknade dagar, men en saknad vardag nämns.
+  function rhythmNote() { const n = window.LeakRhythm ? LeakRhythm.note(state.exportDays || []) : ""; return n ? ` ${n}` : ""; }
   function setImportStatus(text) { els.importLine.hidden = !text; els.importStatus.textContent = text; }
   function renderImportLog(warnings, errors) {
     els.importLogEntries.replaceChildren(...[...errors.map((e) => `Kunde inte läsa: ${e}`), ...warnings.map((w) => `Varning: ${w}`)].map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
@@ -440,6 +442,7 @@
     state.areaSignals = result.areaSignals;
     state.pooledSignals = result.pooledSignals || { findings: [] };
     state.insights = result.insights || null;
+    state.exportDays = result.exportDays || [];
     state.repairs = result.repairs || null;
     state.leakCases = result.leakCases;
     state.coordinatesKey = JSON.stringify([...coords].sort(([a], [b]) => a.localeCompare(b)));
@@ -554,7 +557,7 @@
     const freshCount = state.meters.filter((m) => inList(m, "fresh")).length;
     els.brief.innerHTML = `
       <div class="brief-row">
-        <div class="brief-heading"><h2>${esc(LIST[state.list]?.label || "Alla mätare")}</h2><p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan igår: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
+        <div class="brief-heading"><h2>${esc(LIST[state.list]?.label || "Alla mätare")}</h2><p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan ${esc(window.LeakRhythm ? LeakRhythm.since(state.exportDays) : "igår")}: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
         <div class="brief-stats" role="group" aria-label="Lägesbild"><button type="button" class="s-red" data-list="dispatch"><b>${report.dispatch.toLocaleString("sv-SE")}</b><span>Åk ut</span></button>
           <button type="button" class="s-amber" data-list="fresh"><b>${freshCount.toLocaleString("sv-SE")}</b><span>Nytt 14 dagar</span></button>
           <button type="button" class="s-ink" data-list="worklist"><b>${state.tripList.filter((e) => state.byId.has(e.id)).length.toLocaleString("sv-SE")}</b><span>Arbetslista</span></button></div>

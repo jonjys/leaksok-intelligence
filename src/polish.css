@@ -1,0 +1,51 @@
+/* Polish: färg, skugga, tal och rörelse. Ändrar aldrig mått eller placering,
+   så layouten är densamma med och utan den här filen. All rörelse stängs av
+   när webbläsaren ber om minskad rörelse. */
+:root { --ease-out: cubic-bezier(.2, .75, .25, 1); }
+body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button, .btn, summary, select, input { transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, filter .15s ease, color .15s ease; }
+.brief-stats button:hover, .today-blocks .blk:hover { filter: brightness(1.07); }
+.brief-stats button:active, .today-blocks .blk:active { filter: brightness(.95); }
+#rows tr.row { transition: background-color .15s ease; }
+#rows tr.row:hover { background-color: rgba(27, 111, 138, .045); }
+.brief, .focus, .selection-bar { transition: box-shadow .25s ease, border-color .25s ease; }
+.focus-chart, .ch-stage { border-radius: 10px; }
+
+/* Graf: tydligare linje, mjukt färgfält och lugnare rutnät. */
+.ch-line { stroke: #14627d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ch-dot { fill: #14627d; }
+.ch-grid { stroke: #e8edf2; stroke-dasharray: 2 4; }
+.ch-ring { fill: none; stroke: #b3261e; stroke-opacity: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Linjen ritas upp när mätare eller period byts. */
+  svg.ch-animate .ch-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ch-draw 950ms cubic-bezier(.3, .7, .2, 1) forwards; }
+  svg.ch-animate .ch-area { animation: ch-fade 700ms ease-out 350ms both; }
+  svg.ch-animate .ch-dot { animation: ch-fade 400ms ease-out 800ms both; }
+  svg.ch-animate .ch-repair { animation: ch-fade 500ms ease-out 900ms both; }
+  /* Senaste avläsningen andas lugnt så att ögat hittar den. */
+  .ch-ring { animation: ch-ring 2.6s ease-out 1.1s infinite; }
+  @keyframes ch-draw { to { stroke-dashoffset: 0; } }
+  @keyframes ch-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ch-ring { 0% { r: 5px; stroke-opacity: .55; } 70%, 100% { r: 13px; stroke-opacity: 0; } }
+
+  /* Listan glider in när listan byts eller en import blivit klar. Bara opacitet. */
+  #rows.enter tr.row { animation: row-in .42s var(--ease-out) both; }
+  #rows.enter tr.row:nth-child(2) { animation-delay: 25ms; } #rows.enter tr.row:nth-child(4) { animation-delay: 50ms; }
+  #rows.enter tr.row:nth-child(6) { animation-delay: 75ms; } #rows.enter tr.row:nth-child(8) { animation-delay: 100ms; }
+  #rows.enter tr.row:nth-child(10) { animation-delay: 125ms; } #rows.enter tr.row:nth-child(12) { animation-delay: 150ms; }
+  #rows.enter tr.row:nth-child(n+14) { animation-delay: 175ms; }
+  @keyframes row-in { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Klar import: ett ljussvep över statusraden. */
+  .import-line.is-fresh { background-image: linear-gradient(100deg, transparent 20%, rgba(255, 176, 0, .38) 50%, transparent 80%); background-size: 250% 100%; animation: sweep 1.1s ease-out 1; }
+  @keyframes sweep { from { background-position: 120% 0; } to { background-position: -40% 0; } }
+}
+
+/* Släpp filer var som helst på sidan. */
+.drop-veil { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(11, 26, 46, .72); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity .18s ease; }
+.drop-veil.on { opacity: 1; }
+.drop-veil[hidden] { display: none; }
+.drop-veil div { display: grid; gap: 6px; justify-items: center; padding: 38px 54px; border: 3px dashed #ffb000; border-radius: 24px; color: #fff; text-align: center; }
+.drop-veil b { font-size: 26px; font-weight: 900; letter-spacing: -.02em; }
+.drop-veil span { font-size: 14px; font-weight: 700; opacity: .8; }

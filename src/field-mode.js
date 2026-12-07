@@ -152,8 +152,9 @@
   function digestHtml(s, a) {
     if (!s.insights) return "";
     const count = (key) => s.meters.filter((m) => a.inList(m, key)).length;
+    const since = window.LeakRhythm ? LeakRhythm.since(s.exportDays || []) : "igår";
     const tile = (target, label, cls) => `<button type="button" class="dg ${cls}" data-f="list" data-target="${target}"><b>${num(count(target))}</b><span>${label}</span></button>`;
-    return `<div class="today-digest" role="group" aria-label="Sedan igår"><p>Sedan igår</p><div>
+    return `<div class="today-digest" role="group" aria-label="Sedan ${since}"><p>Sedan ${since}</p><div>
       ${tile("today", "Nya", "dg-new")}${tile("growing", "Växer", "dg-grow")}${tile("quieted", "Föll tillbaka", "dg-quiet")}${tile("stopped", "Slutat skicka", "dg-stop")}
     </div></div>`;
   }

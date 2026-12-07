@@ -94,6 +94,12 @@ Ett separat analyslager söker samtidiga ökningar på minst tre olika adresser.
 
 Öppna den kompakta raden **områdessignaler** i morgonanalysen och välj **Markera och visa området**. Befintliga markeringar behålls. Mätarens utvecklade rad visar gruppens baslinjer, ökningar och referensdatum. Gruppen följer med i arbetslistans motivering och kontrollförslag, men exporten innehåller fortfarande endast det valda urvalet. Individuell prioritet, kategori, manuella beslut och grafer ändras inte av det nya analyslagret. Kartpositioner som tillkommer kan förfina eller avfärda en adressbaserad grupp.
 
+## Arbetsveckan: måndag–fredag (src/rhythm.js)
+
+Helger är inte arbetsdagar. "Sedan igår" blir **Sedan fredag** när föregående export var fredagens, och importraden nämner bara saknade **vardagar** ("Ingen export för vardagen ons 6 maj"), aldrig lördag eller söndag. Röda dagar känns inte igen och kan därför nämnas som saknade. Kontrollerat mot fyra riktiga Kamstrup-exporter (maj och juli 2026, 2 791–2 920 mätare).
+
+**Släpp var som helst:** dra exportfilerna till valfri plats i fönstret så importeras de. Linjen i grafen ritas upp när du byter mätare eller period (inte vid storleksändring), grafen har ett färgfält under kurvan och senaste avläsningen markeras med en lugn ring. Listan glider in när du byter lista eller en import blivit klar. All rörelse stängs av när webbläsaren ber om minskad rörelse. Stilen i `src/polish.css` ändrar aldrig mått eller placering.
+
 ## Lagningsminne (src/repairs.js)
 
 Appen läser kurvorna och markerar var läckor sannolikt har lagats: en förhöjd nivå som hållit i minst en vecka och sedan gått tillbaka till nära nivån före ökningen (minst 65 % av ökningen). Fynden visas som **Trolig lagning** i grafen (grön streckad linje), i mätarens detaljvy, i listan **Fler listor → Lagade enligt kurvan** och som kolumn i Excel-underlaget. De ändrar inga kategorier eller prioriteringar, och kurvan visar aldrig orsaken: lagning, avstängning och ändrad förbrukning ser lika ut.
