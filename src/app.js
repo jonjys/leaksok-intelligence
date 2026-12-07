@@ -28,8 +28,9 @@
     // Smart koll: sedan föregående export och mönster i kurvorna (src/insights.js).
     { group: true, key: "growing", label: "Växer sedan igår", test: (m) => hasInsight(m, "growing"), hint: "Ny topp över de senaste avläsningarna", more: true },
     { group: true, key: "quieted", label: "Föll tillbaka", test: (m) => hasInsight(m, "quieted"), hint: "Förhöjd nivå som föll tillbaka – lagad, avstängd eller tillfällig källa?", more: true },
+    { group: true, key: "repaired_curve", label: "Lagade enligt kurvan", test: (m) => Boolean(m.repairs?.last), hint: "Förhöjd nivå som hållit i veckor och gått tillbaka. Kurvan visar ingen orsak: lagning, avstängning och ändrad förbrukning ser lika ut", more: true },
     { group: true, key: "stopped", label: "Slutat skicka", test: (m) => hasInsight(m, "stopped"), hint: "Ingen ny avläsning på 2–13 dagar", more: true },
-    { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
+    { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak", "repair_reopened"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
     { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
     { group: true, key: "kamstrup", label: "Kamstrup säger annat", test: (m) => hasInsight(m, "kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"), hint: "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår", more: true },
     { key: "confirmed", label: "Aktiva läckor", test: (m) => m.category === "confirmed" },
@@ -439,6 +440,7 @@
     state.areaSignals = result.areaSignals;
     state.pooledSignals = result.pooledSignals || { findings: [] };
     state.insights = result.insights || null;
+    state.repairs = result.repairs || null;
     state.leakCases = result.leakCases;
     state.coordinatesKey = JSON.stringify([...coords].sort(([a], [b]) => a.localeCompare(b)));
     state.byId = new Map(result.meters.map((m) => [m.id, m]));
@@ -723,6 +725,16 @@
 
   function list(items) { return items.length ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : `<p class="muted">–</p>`; }
 
+  // Lagningsminne: troliga lagningar i kurvan och hur väl kurvan stämt med registrerade lagningar.
+  function repairsHtml(m) {
+    const r = m.repairs;
+    if (!r?.events?.length) return "";
+    const v = state.repairs?.validation;
+    const rows = r.events.map((e) => `<li><b>${esc(e.dropDay)}</b> · ${esc(String(e.plateau))} → ${esc(String(e.after))} (före ${esc(String(e.before))}) · förhöjd i ${e.plateauDays} dagar · ${e.abrupt ? "tvärt fall" : "gradvis"} · ${esc(e.confidence)} säkerhet${e.likelySystem ? " · <i>samtidigt på många adresser, troligen driftändring</i>" : ""}${e.common ? ` · samtidigt som ${e.common.meters - 1} andra på gatan` : ""}</li>`).join("");
+    const learned = v?.registered ? `<p class="hint">Lagningsminne: kurvan stämde med ${v.matched} av ${v.registered} registrerade lagningar (${v.share} %).${state.repairs.learned?.adapted ? ` Kravet på förhöjningens längd är anpassat till ${state.repairs.learned.minPlateauDays} dagar.` : ""}</p>` : "";
+    const reopened = r.reopened ? `<p class="hint"><b>Ny ökning efter lagning:</b> nivån är ${esc(String(r.reopened.level))} igen efter ${esc(r.reopened.since)}.</p>` : "";
+    return `<details class="evidence-section detail-repairs"${r.reopened || r.sinceDays <= 30 ? " open" : ""}><summary>Troliga lagningar i kurvan <span>${r.events.length}</span></summary><ul class="repair-list">${rows}</ul>${reopened}${learned}<p class="hint">Kurvan visar att nivån föll tillbaka, inte varför. Registrera lagning om det stämmer, så lär sig appen av fallet.</p></details>`;
+  }
   function caseEvidenceHtml(m) {
     const records = (state.leakCases || []).filter((r) => r.anchorId === m.id);
     if (!records.length && !m.leakProfiles?.length) return "";
@@ -744,6 +756,7 @@
         <div class="next-step"><h4>Nästa steg</h4><p>${esc(m.action)}</p></div>
         ${m.areaSignal ? `<h4>Möjlig gemensam källa i området</h4>${areaSignalHtml(m.areaSignal, true)}` : ""}
         ${caseEvidenceHtml(m)}
+        ${repairsHtml(m)}
         <details class="evidence-section detail-assessment"><summary>Bedömning &amp; förklaringar <span>${esc(m.confidence)} underlag</span></summary><p class="assessment-summary">${esc(m.summary)}</p><h4>Observation</h4>${list(m.observations)}<h4>Möjlig förklaring</h4>${list(m.explanations)}</details>
         <details class="evidence-section detail-comparisons"><summary>Jämförelser</summary><table class="cmp"><thead><tr><th>Mått</th><th>Period</th><th>Värden</th><th>Skillnad</th><th>%</th></tr></thead><tbody>${comparisonRows(m)}</tbody></table></details>
         <details class="evidence-section detail-quality"${qualityOpen ? " open" : ""}><summary>Datakvalitet${qualityOpen ? ' <span class="quality-warning">Kontrollera underlaget</span>' : ""}</summary>${list(m.dataQuality)}${m.missing.length ? `<h4>Saknas för säkrare slutsats</h4>${list(m.missing)}` : ""}</details>

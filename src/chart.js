@@ -143,6 +143,12 @@
       const joined = i > 0 && History.calendarDays(visible[i - 1].date, p.date) <= gapLimit;
       path += `${joined ? "L" : "M"}${xOf(p.date).toFixed(1)},${yOf(p.value).toFixed(1)}`;
     });
+    // Troliga lagningar: lodrät markering vid dagen nivån föll tillbaka.
+    for (const e of meter.repairs?.events || []) {
+      if (e.likelySystem || !(e.to >= start && e.to <= end)) continue;
+      const x = xOf(e.to).toFixed(1);
+      parts.push(`<g class="ch-repair"><line x1="${x}" x2="${x}" y1="${top}" y2="${bottom}"/><text x="${x}" y="${top + 10}" text-anchor="${+x > (left + right) / 2 ? "end" : "start"}" dx="${+x > (left + right) / 2 ? -4 : 4}">Trolig lagning</text><title>Trolig lagning ${esc(e.dropDay)}: ${num(e.plateau)} → ${num(e.after)}, förhöjd i ${e.plateauDays} dagar</title></g>`);
+    }
     parts.push(`<path d="${path}" class="ch-line"/>`);
     const r = visible.length > 120 ? 1.6 : visible.length > 60 ? 2.2 : 3;
     visible.forEach((p, i) => {

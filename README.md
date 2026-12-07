@@ -94,6 +94,15 @@ Ett separat analyslager söker samtidiga ökningar på minst tre olika adresser.
 
 Öppna den kompakta raden **områdessignaler** i morgonanalysen och välj **Markera och visa området**. Befintliga markeringar behålls. Mätarens utvecklade rad visar gruppens baslinjer, ökningar och referensdatum. Gruppen följer med i arbetslistans motivering och kontrollförslag, men exporten innehåller fortfarande endast det valda urvalet. Individuell prioritet, kategori, manuella beslut och grafer ändras inte av det nya analyslagret. Kartpositioner som tillkommer kan förfina eller avfärda en adressbaserad grupp.
 
+## Lagningsminne (src/repairs.js)
+
+Appen läser kurvorna och markerar var läckor sannolikt har lagats: en förhöjd nivå som hållit i minst en vecka och sedan gått tillbaka till nära nivån före ökningen (minst 65 % av ökningen). Fynden visas som **Trolig lagning** i grafen (grön streckad linje), i mätarens detaljvy, i listan **Fler listor → Lagade enligt kurvan** och som kolumn i Excel-underlaget. De ändrar inga kategorier eller prioriteringar, och kurvan visar aldrig orsaken: lagning, avstängning och ändrad förbrukning ser lika ut.
+
+- **Lär sig av registrerade lagningar:** registrerade lagdatum jämförs med kurvan (träffsäkerhet visas i detaljvyn). Efter minst fem träffar anpassas kravet på hur länge en förhöjning ska ha hållit, inom 5–10 dagar.
+- **Gemensam lagning:** nivåfall på flera adresser på samma gata inom tre dagar visas som gemensam lagning. Fall på sex eller fler adresser på tre gator eller fler samma dag räknas som driftändring och inte som lagning.
+- **Ny ökning efter lagning:** stiger nivån igen efter ett trolig lagning visas det som **Ny ökning efter lagning** under Smygande & återkommande.
+- Allt körs lokalt i webbläsaren. Inget skickas någonstans.
+
 ## Excel-arbetslista (src/field-export.js, src/xlsx-writer.js)
 
 **Arbetslista** finns också som egen lista i vänstermenyn (i mobilen i listväljaren), och **Visa på karta** i arbetslistans dialog öppnar den direkt. Listan och kartan visar då bara mätarna du lagt i arbetslistan, även sådana i dolda grupper som Efter mätare eller Säsong. Tar du bort en mätare ur arbetslistan försvinner den från kartan direkt, även om den var markerad: markeringen släpps. En kommentar visas direkt i de andra öppna kommentarsfälten för samma mätare (utfälld rad, Stor graf och arbetslistan), så en senare ändring där skriver inte över den.

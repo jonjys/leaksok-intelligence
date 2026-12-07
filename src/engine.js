@@ -10,10 +10,11 @@
     root.LeakAreaSignals || (typeof require === "function" ? require("./area-signals.js") : null),
     root.LeakCaseLearning || (typeof require === "function" ? require("./case-learning.js") : null),
     root.LeakPooledSignals || (typeof require === "function" ? require("./pooled-signals.js") : null),
-    root.LeakInsights || (typeof require === "function" ? require("./insights.js") : null));
+    root.LeakInsights || (typeof require === "function" ? require("./insights.js") : null),
+    root.LeakRepairs || (typeof require === "function" ? require("./repairs.js") : null));
   if (typeof module === "object" && module.exports) module.exports = api;
   root.LeakEngine = api;
-}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights) {
+}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights, Repairs) {
   const DAY = 86400000;
   const RULES = Object.freeze({
     absMin: 2,            // smallest change in export units that can count
@@ -1193,10 +1194,24 @@
     // Smart koll: vad som hänt sedan föregående export och vad kurvorna visar
     // utöver steg/steg inte. Ändrar inga kategorier.
     const insights = Insights ? Insights.build(results, { latestExport: prepared.latestExport, placeOf }) : null;
+    // Lagningsminne: troliga lagningar i kurvorna, lärda av registrerade lagningar.
+    let repairs = null;
+    if (Repairs) {
+      try { repairs = Repairs.build(results, { labels, latestExport: prepared.latestExport, placeOf, cache: options.cache }); } catch { repairs = null; }
+      if (repairs) for (const m of results) {
+        const r = repairs.byMeter.get(m.id);
+        if (!r || !r.events.length) continue;
+        m.repairs = r;
+        const last = r.last;
+        const add = (code, group, tag, text) => (m.insights || (m.insights = [])).push({ code, group, tag, text });
+        if (r.reopened) add("repair_reopened", "leak", "Ny ökning efter lagning", `Nivån föll ${last.dropDay} (${last.plateau} → ${last.after}) och ligger nu på ${r.reopened.level} igen. Kontrollera om lagningen höll eller om det är en ny läcka.`);
+        else if (last && r.sinceDays <= Repairs.RULES.recentDays && r.sinceDays >= 0) add("repaired_curve", "change", "Trolig lagning", `Förhöjd nivå (${last.plateau}, ${last.plateauDays} dagar) föll tillbaka ${last.dropDay} till ${last.after}${last.common ? `, samtidigt som ${last.common.meters - 1} andra på samma gata` : ""}. Kurvan visar ingen orsak: lagning, avstängning och ändrad förbrukning ser lika ut.`);
+      }
+    }
     for (const m of results) for (const i of m.insights || []) {
       if (i.code !== "new_signal") m.observations.push(`Smart koll · ${i.tag}: ${i.text}`);
     }
-    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
+    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, repairs, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
   }
 
   /* files → analysed meters. labels: { id: label }. */
