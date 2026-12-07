@@ -1,0 +1,654 @@
+From 279e17f7ee9480300acd45ddace0b369db554ed6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 22:39:19 +0100
+Subject: [PATCH 4/5] =?UTF-8?q?Del=204/5:=20Excel=20"L=C3=A4get=20just=20n?=
+ =?UTF-8?q?u"=20och=20Excel=20f=C3=B6r=20hela=20listan?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Nytt första blad med titel, färgade block, status, sida/ledning, dagar, nivå
+med datastapel, topp % i nätet, trend och 12 månaders värmekarta. Knappen
+Excel exporterar hela listan (t.ex. Åk ut) när inget är markerat.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RQL6KzdKNBiKzvSFWyqLPV
+---
+ src/field-export.js         | 178 +++++++++++++++++++++++++++++++++++-
+ src/worklist.js             |  12 ++-
+ src/xlsx-writer.js          | 103 +++++++++++++++++++--
+ tests/area-signals.test.js  |   4 +-
+ tests/download-browser.cjs  |  35 +++++--
+ tests/interest-rank.test.js |   6 +-
+ tests/minimum-flow.test.js  |   2 +-
+ tests/xlsx.test.js          |  65 +++++++++++--
+ 8 files changed, 367 insertions(+), 38 deletions(-)
+
+diff --git a/src/field-export.js b/src/field-export.js
+index 3b43d6b..431f9b8 100644
+--- a/src/field-export.js
++++ b/src/field-export.js
+@@ -11,7 +11,7 @@
+     transient: "Tillfällig topp med återgång", stable: "Oförändrad nivå", single: "En avläsning", none: "Inga avläsningar",
+   };
+   const STATUS_COLOR = {
+-    dispatch: "red", confirmed: "red", suspect_auto: "amber", watch: "blue", customer_side: "cyan",
++    dispatch: "red", confirmed: "red", suspect_auto: "amber", watch: "blue", customer_side: "cyan", always_flow: "gray",
+     stable_high: "purple", sparse_history: "amber", repaired: "green", stale_contact: "gray", learning: "gray", noise: "gray", seasonal: "gray", normal: "gray", ignored: "gray",
+   };
+ 
+@@ -100,7 +100,166 @@
+ 
+   const statusStyle = (row) => `status_${STATUS_COLOR[row.category] || "gray"}`;
+ 
+-  function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority" } = {}) {
++  const colName = (index) => { let name = "", n = index + 1; while (n > 0) { const r = (n - 1) % 26; name = String.fromCharCode(65 + r) + name; n = Math.floor((n - 1) / 26); } return name; };
++
++  /* ---- Lägesbladet "Läget just nu" -------------------------------------------
++     Ett blad att skriva ut eller visa: titel, färgade block, en rad per mätare med
++     status, sida och ledning, nivå (datastapel), topp-procent i nätet, trend,
++     tolv månaders medianer som värmekarta, vad mätaren visar och nästa steg. */
++  const INK = "FF1F3A5F", WHITE = "FFFFFFFF", MUTE = "FF6B6B6B";
++  const STATUS_FILL = { red: "FFC0392B", amber: "FFE67E22", teal: "FF0B7D8F", green: "FF1E8449", grey: "FF7F8C8D", purple: "FF6C4F8C" };
++  const HEAT = [[12, "FFFFFFFF", null], [20, "FFFDEBD3", null], [35, "FFFAD3A6", null], [60, "FFF5B06B", null], [100, "FFEE8A3C", null], [200, "FFE05A2B", WHITE], [Infinity, "FFC0392B", WHITE]];
++  const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
++  const DAY_MS = 86400000;
++  const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
++
++  function boardStatus(m, label) {
++    const t = label.type;
++    if (m.category === "confirmed" || t === "leak") return { text: "Aktiv läcka", color: "red", group: 0 };
++    if (m.category === "repaired" || t === "repaired") return { text: "Lagad", color: "green", group: 5 };
++    if (m.category === "dispatch") return { text: t === "manual_dispatch" ? "Åk ut (manuell)" : "Åk ut", color: "red", group: 1 };
++    if (m.category === "suspect_auto") return { text: "Misstänk", color: "amber", group: 2 };
++    if (m.category === "watch") return { text: "Bevaka", color: "purple", group: 3 };
++    if (m.category === "customer_side") return { text: "Efter mätare", color: "teal", group: 3 };
++    return { text: statusText(m), color: "grey", group: 4 };
++  }
++  function sideOf(m, label) {
++    const pooled = { main_line: "Huvudledning?", shared_source: "Gemensam ledning?", single_source: "Servis?" }[m.pooledSignal?.type];
++    if (m.category === "customer_side" || m.category === "always_flow" || label.type === "customer_contact") return { side: "Kund", line: "Kundens sida" };
++    if (label.lineType === "AV") return { side: "Kommun", line: "Huvudledning" };
++    if (label.lineType === "SV") return { side: "Kommun", line: "Servis" };
++    return { side: "", line: pooled || "" };
++  }
++  function trendOf(m, latest) {
++    const s = (m.series || []).filter((p) => p.date instanceof Date && Number.isFinite(p.value));
++    const recent = s.filter((p) => (latest - p.date) / DAY_MS <= 14).map((p) => p.value);
++    const before = s.filter((p) => { const d = (latest - p.date) / DAY_MS; return d > 14 && d <= 45; }).map((p) => p.value);
++    if (recent.length < 2 || before.length < 3) return { text: "", color: MUTE };
++    const a = median(before), b = median(recent), diff = b - a;
++    if (diff >= Math.max(2, a * 0.15)) return { text: "▲ ökar", color: "FFC0392B" };
++    if (diff <= -Math.max(2, a * 0.15)) return { text: "▼ sjunker", color: "FF1E8449" };
++    return { text: "● stabil", color: "FF34495E" };
++  }
++  function monthKeys(latest) {
++    const keys = [];
++    for (let i = 11; i >= 0; i--) { const d = new Date(latest.getFullYear(), latest.getMonth() - i, 1); keys.push({ y: d.getFullYear(), m: d.getMonth(), label: MONTHS[d.getMonth()] }); }
++    return keys;
++  }
++  function monthMedians(m, keys) {
++    const by = new Map();
++    for (const p of m.series || []) {
++      if (!(p.date instanceof Date) || !Number.isFinite(p.value)) continue;
++      const k = `${p.date.getFullYear()}-${p.date.getMonth()}`;
++      if (!by.has(k)) by.set(k, []);
++      by.get(k).push(p.value);
++    }
++    return keys.map((k) => { const v = by.get(`${k.y}-${k.m}`); return v ? Math.round(median(v)) : null; });
++  }
++  const heat = (v) => HEAT.find(([max]) => v < max);
++  const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
++  const parseDay = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(`${s}T12:00:00`) : null);
++
++  // Smart koll: läckmönster och troliga andra förklaringar, högst två.
++  const SMART_ORDER = ["leak", "not_leak", "change", "kamstrup", "scale"];
++  const smartOf = (m) => (m.insights || []).filter((i) => !["new_signal", "we_first"].includes(i.code))
++    .sort((a, b) => SMART_ORDER.indexOf(a.group) - SMART_ORDER.indexOf(b.group)).slice(0, 2).map((i) => `Smart koll · ${i.tag}: ${i.text}`);
++
++  function situationBoard(meters, { labels = {}, exportedAt = new Date(), population = meters, listName = "" } = {}) {
++    const latest = meters.reduce((d, m) => (m.latest?.date > d ? m.latest.date : d), new Date(0));
++    const keys = monthKeys(latest.getTime() ? latest : exportedAt);
++    const levels = population.map((m) => m.latest?.value).filter(Number.isFinite).sort((a, b) => b - a);
++    const topShare = (v) => { if (!Number.isFinite(v) || !levels.length) return null; let lo = 0, hi = levels.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (levels[mid] > v) lo = mid + 1; else hi = mid; } return Math.max(1, lo + 1) / levels.length; };
++    const rows = meters.map((m) => {
++      const label = labels[m.id] || m.label || {};
++      const status = boardStatus(m, label), side = sideOf(m, label);
++      const confirmed = parseDay(label.confirmedDate), repaired = parseDay(label.repairedDate);
++      const onset = m.upFinding?.onset?.at || m.upFinding?.ref?.to || null;
++      const since = confirmed || (onset instanceof Date ? onset : null);
++      const days = since && status.group < 5 ? Math.max(0, Math.round((latest - since) / DAY_MS)) : null;
++      const comment = label.comment ?? label.note ?? "";
++      return { m, label, status, side, confirmed, repaired, days, level: m.latest?.value ?? null, top: topShare(m.latest?.value),
++        trend: trendOf(m, latest), months: monthMedians(m, keys), shows: [m.summary || "", ...smartOf(m)].filter(Boolean).join(" "), next: comment || m.action || "" };
++    }).sort((a, b) => a.status.group - b.status.group || (b.m.priority || 0) - (a.m.priority || 0) || String(a.m.address).localeCompare(String(b.m.address), "sv", { numeric: true }));
++
++    // Kolumner: A Adress, B Status, C Sida, D Ledning, E Konstaterad, F Lagad, G Dagar, H Nivå nu, I Topp %, J Trend, K–V månader, W Vad mätaren visar, X Nästa steg
++    const widths = [30, 14, 9, 15, 11.5, 11.5, 7, 9, 9, 10, ...keys.map(() => 5.6), 52, 44];
++    const last = widths.length - 1, MON0 = 10;
++    const sheetRows = [];
++    const put = (r, c, value, style, type) => { (sheetRows[r] ||= { cells: [] }).cells.push({ c, value, style, type }); };
++    const merges = [];
++    const merge = (r1, c1, r2, c2) => merges.push(`${colName(c1)}${r1 + 1}:${colName(c2)}${r2 + 1}`);
++    const fill = (r, c1, c2, style) => { for (let c = c1; c <= c2; c++) put(r, c, null, style); };
++
++    // Titel och undertitel.
++    const title = `${listName ? `${listName.toUpperCase()} · ` : ""}LÄGET JUST NU`;
++    put(0, 0, title, { b: true, sz: 22, color: WHITE, fill: INK, indent: 1 }); fill(0, 1, last, { fill: INK }); merge(0, 0, 0, last);
++    sheetRows[0].height = 44;
++    put(1, 0, `Uppdaterad ${isoDay(exportedAt)} · ${rows.length} mätare i urvalet · Nivå = Kamstrups nivåvärde, månadsmedian · Topp % = hur högt mätaren ligger jämfört med alla ${population.length.toLocaleString("sv-SE")} mätare (1 % = bland de högsta) · LEAK-kod = flöde efter mätaren (kundsidan)`,
++      { i: true, sz: 9, color: MUTE, indent: 1 });
++    merge(1, 0, 1, last); sheetRows[1].height = 20;
++
++    // Block: antal per status och längst aktiv.
++    const count = (fn) => rows.filter(fn).length;
++    const longest = rows.filter((r) => r.status.group <= 1 && r.days != null).reduce((max, r) => Math.max(max, r.days), 0);
++    const tiles = [
++      ["ÅK UT", count((r) => r.status.group === 1), STATUS_FILL.red, [0, 1]],
++      ["AKTIVA LÄCKOR", count((r) => r.status.group === 0), "FF922B21", [2, 4]],
++      ["MISSTÄNK", count((r) => r.status.group === 2), STATUS_FILL.amber, [5, 7]],
++      ["KUNDSIDA", count((r) => r.m.category === "customer_side" || r.side.side === "Kund"), STATUS_FILL.teal, [8, 9]],
++      ["LÄNGST AKTIV (DAGAR)", longest, "FF2E86C1", [MON0, MON0 + 5]],
++      ["LAGADE", count((r) => r.status.group === 5), STATUS_FILL.green, [MON0 + 6, MON0 + 11]],
++    ];
++    for (const [text, n, color, [c1, c2]] of tiles) {
++      put(2, c1, text, { b: true, sz: 9, color: WHITE, fill: color, h: "center" }); fill(2, c1 + 1, c2, { fill: color }); merge(2, c1, 2, c2);
++      put(3, c1, n, { b: true, sz: 26, color: WHITE, fill: color, h: "center", fmt: "int" }); fill(3, c1 + 1, c2, { fill: color }); merge(3, c1, 3, c2);
++    }
++    sheetRows[2].height = 20; sheetRows[3].height = 44;
++    put(4, 0, null, {}); sheetRows[4].height = 10;
++
++    // Rubrikrad.
++    const H = 5;
++    const headers = ["Adress", "Status", "Sida", "Ledning", "Konstaterad", "Lagad", "Dagar", "Nivå nu", "Topp % i nätet", "Trend", ...keys.map((k) => k.label), "Vad mätaren visar", "Nästa steg / kommentar"];
++    headers.forEach((h, c) => put(H, c, h, { b: true, sz: 10, color: WHITE, fill: INK, wrap: true, h: c >= MON0 && c < MON0 + 12 ? "center" : undefined, border: "grid" }));
++    sheetRows[H].height = 34;
++
++    // En rad per mätare.
++    rows.forEach((row, i) => {
++      const r = H + 1 + i, done = row.status.group === 5, color = done ? MUTE : "FF1B1B1B";
++      const base = { sz: 10, color, border: "box", wrap: true };
++      put(r, 0, row.m.address, { ...base, b: true });
++      put(r, 1, row.status.text, { b: true, sz: 10, color: WHITE, fill: STATUS_FILL[row.status.color], h: "center", border: "grid" });
++      put(r, 2, row.side.side, { ...base, h: "center" });
++      put(r, 3, row.side.line, base);
++      put(r, 4, row.confirmed, { ...base, fmt: "date" }, "date");
++      put(r, 5, row.repaired, { ...base, fmt: "date" }, "date");
++      put(r, 6, row.days, { ...base, b: true, color: done ? MUTE : "FFC0392B", h: "center", fmt: "int" });
++      put(r, 7, row.level, { ...base, b: true, h: "center", fmt: "int" });
++      put(r, 8, row.top, { ...base, h: "center", fmt: "pct1", fill: row.top != null && row.top <= 0.05 ? "FFF5B7B1" : undefined });
++      put(r, 9, row.trend.text, { ...base, b: true, color: done ? MUTE : row.trend.color });
++      row.months.forEach((v, k) => {
++        const [, bg, fg] = v == null ? [0, null, null] : heat(v);
++        put(r, MON0 + k, v, { sz: 9, b: v != null && v >= 100, color: fg || "FF1B1B1B", fill: bg && bg !== "FFFFFFFF" ? bg : undefined, h: "center", border: "grid", fmt: "int" });
++      });
++      put(r, MON0 + 12, row.shows, { ...base, sz: 9 });
++      put(r, MON0 + 13, row.next, { ...base, sz: 9 });
++      sheetRows[r].height = 42;
++    });
++    const end = H + rows.length;
++    const note = end + 2;
++    put(note, 0, "Månadskolumnerna är en värmekarta över månadens median: vitt = lågt, orange = förhöjt, rött = mycket högt. En läcka syns som en rad som slår om till orange/rött och stannar där. Topp % markeras rosa när mätaren hör till de 5 % högsta i nätet.",
++      { i: true, sz: 9, color: MUTE, wrap: true });
++    merge(note, 0, note, last); sheetRows[note].height = 30;
++    for (let r = 0; r < sheetRows.length; r++) sheetRows[r] ||= { cells: [] };
++
++    return {
++      name: "Läget", layout: "board", widths, rows: sheetRows, merges, freeze: { rows: H + 1, cols: 1 },
++      filter: rows.length ? `A${H + 1}:${colName(last)}${end + 1}` : null,
++      dataBars: rows.length ? [{ ref: `H${H + 2}:H${end + 1}`, color: "FFE8351F" }] : [],
++      print: { title: `LeakSök – ${listName || "läget just nu"}`, titleRow: H + 1 },
++    };
++  }
++
++  function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority", population = meters, listName = "" } = {}) {
+     if (!meters.length) throw new Error("Inga mätare valda för export");
+     let rows = meters.map((m) => rowFor(m, labels));
+     if (sort === "address") rows = rows.sort((a, b) => String(a.address).localeCompare(String(b.address), "sv", { numeric: true }));
+@@ -109,6 +268,7 @@
+     return {
+       title: `LeakSök arbetslista ${day}`,
+       sheets: [
++        situationBoard(meters, { labels, exportedAt, population, listName }),
+         {
+           name: "Arbetslista", table: "Arbetslista", freeze: { rows: 1, cols: 0 }, headerHeight: 56,
+           print: { title: "LeakSök – arbetslista", subtitle },
+@@ -206,13 +366,21 @@
+     { term: "Infokoder (flowIQ)", text: "LEAK: vattnet har inte stått still en sammanhängande timme senaste dygnet (läcka efter mätaren möjlig). BURST: högt flöde i 30 minuter. DRY: mätaren är inte vattenfylld – inte kommunikationsfel." },
+     { term: "Leak Detector-händelser", text: "Akustiska händelser (t.ex. Läckage) anger inte om läckan ligger före eller efter mätaren." },
+     { term: "Utförd", text: "Välj Ej utförd eller Klar. Raden blir grön när den är Klar." },
++    { term: "Läget (blad)", text: "Översikt för utskrift: en rad per mätare, sorterad Aktiv läcka → Åk ut → Misstänk → övriga → Lagad. Lagade rader är gråa." },
++    { term: "Dagar", text: "Dagar sedan läckan konstaterades, annars sedan ökningen började enligt analysen. Tomt för lagade." },
++    { term: "Topp % i nätet", text: "Andel av alla importerade mätare som har samma eller högre nivå just nu. 1 % = bland de högsta i nätet. Rosa när mätaren hör till de 5 % högsta." },
++    { term: "Trend", text: "Median senaste 14 dagarna mot dagarna 15–45 bakåt. ▲ ökar / ▼ sjunker när skillnaden är minst 15 % (och minst 2 i nivå), annars ● stabil." },
++    { term: "Månadskolumner", text: "Månadens median av nivåvärdet, färgad som värmekarta: vitt under 12, ljust orange 12–35, orange 35–100, rött från 100." },
++    { term: "Smart koll", text: "Efter varje import: växer eller föll tillbaka sedan förra avläsningen, slutat skicka, smygande ökning över månader, kommer och går, igen efter lagning, troligen inte läcka (säsong, pump, mätarbyte, hela gatan samma dag, störmiljö, DRY) och Kamstrup mot LeakSök. Ändrar aldrig status; visas i Vad mätaren visar." },
++    { term: "Sida / Ledning", text: "Kommun eller kund. Huvudledning/Servis kommer från ditt beslut (AV/SV). Med frågetecken (Huvudledning?, Servis?) är det analysens gissning utifrån grannarna, inte konstaterat." },
+   ];
+ 
+-  function fileName(date = new Date(), count) {
++  function fileName(date = new Date(), count, listName = "") {
+     const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+-    return `Leaksok-Arbetslista-${day}${count ? `-${count}-matare` : ""}.xlsx`;
++    const slug = String(listName || "Arbetslista").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "Arbetslista";
++    return `Leaksok-${slug}-${day}${count ? `-${count}-matare` : ""}.xlsx`;
+   }
+ 
+-  return { buildWorkbook, rowFor, statusText, fileName, DEFINITIONS };
++  return { buildWorkbook, situationBoard, rowFor, statusText, fileName, DEFINITIONS };
+ }));
+ 
+diff --git a/src/worklist.js b/src/worklist.js
+index 1f50998..588b62e 100644
+--- a/src/worklist.js
++++ b/src/worklist.js
+@@ -121,7 +121,7 @@
+       }
+       if (act === "export") {
+         const ids = known().filter((e) => picked.has(e.id)).map((e) => e.id);
+-        exportMeters(ids, "valda i arbetslistan");
++        exportMeters(ids, "valda i arbetslistan", { listName: "Arbetslista" });
+       }
+       if (act === "copy") copy(known().filter((e) => picked.has(e.id)).map((e) => api.getMeter(e.id)));
+     });
+@@ -152,10 +152,12 @@
+     }
+ 
+     // Confirmation with the exact count before any file is created.
+-    function exportMeters(ids, source) {
++    let pendingListName = "";
++    function exportMeters(ids, source, { listName = "" } = {}) {
+       const meters = ids.map((id) => api.getMeter(id)).filter(Boolean);
+       if (!meters.length) { api.notify?.("Inga mätare valda. Markera mätare först – exporten tar aldrig med alla automatiskt."); return; }
+       pending = meters;
++      pendingListName = listName;
+       const preview = meters.slice(0, 8).map((m) => `<li>${esc(m.address)} <span class="sub">${esc(m.serial || m.id)}</span></li>`).join("");
+       exportDialog.innerHTML = `
+         <form method="dialog">
+@@ -166,7 +168,7 @@
+             <label><input type="radio" name="exportSort" value="priority" checked> Prioritet</label>
+             <label><input type="radio" name="exportSort" value="address"> Adress A–Ö</label>
+           </fieldset>
+-          <p class="small">Blad: <b>Arbetslista</b> (utskrift, en sida bred) och <b>Analysunderlag</b> (jämförelser, perioder, datakvalitet) samt <b>Definitioner</b>.</p>
++          <p class="small">Blad: <b>Läget</b> (färgad översikt med status, nivå, trend och 12 månader – öppnas först), <b>Arbetslista</b> (utskrift, en sida bred), <b>Analysunderlag</b> och <b>Definitioner</b>.</p>
+           <p class="form-error" role="alert"></p>
+           <button type="submit" class="primary" data-act="download">Ladda ner Excel (${meters.length} mätare)</button>
+         </form>`;
+@@ -185,13 +187,13 @@
+         button.textContent = "Skapar Excel…";
+         const sort = exportDialog.querySelector('input[name="exportSort"]:checked')?.value || "priority";
+         const exportedAt = new Date();
+-        const workbook = root.LeakFieldExport.buildWorkbook(pending, { labels: api.getLabels(), exportedAt, sort });
++        const workbook = root.LeakFieldExport.buildWorkbook(pending, { labels: api.getLabels(), exportedAt, sort, listName: pendingListName, population: api.getPopulation?.() || pending });
+         const bytes = await root.LeakXlsx.write(workbook);
+         const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+         const url = URL.createObjectURL(blob);
+         const a = document.createElement("a");
+         a.href = url;
+-        a.download = root.LeakFieldExport.fileName(exportedAt, pending.length);
++        a.download = root.LeakFieldExport.fileName(exportedAt, pending.length, pendingListName);
+         document.body.appendChild(a);
+         a.click();
+         a.remove();
+diff --git a/src/xlsx-writer.js b/src/xlsx-writer.js
+index 64fc222..a0c0f7e 100644
+--- a/src/xlsx-writer.js
++++ b/src/xlsx-writer.js
+@@ -58,7 +58,42 @@
+   }
+   const looksLikeFormula = (text) => /^[=+\-@\t\r]/.test(text);
+ 
+-  function stylesXml() {
++  /* Fria stilar för lägesbladet (layout "board"): färg, storlek, fet, justering
++     per cell. Läggs efter de fasta stilarna, så tabellbladen påverkas inte. */
++  function styleRegistry() {
++    const fonts = [], fills = [], xfs = [], byKey = new Map(), fontKey = new Map(), fillKey = new Map();
++    return {
++      fonts, fills, xfs,
++      index(spec = {}) {
++        const key = JSON.stringify(spec);
++        if (byKey.has(key)) return byKey.get(key);
++        const f = JSON.stringify([spec.b, spec.i, spec.sz, spec.color]);
++        if (!fontKey.has(f)) { fontKey.set(f, 3 + fonts.length); fonts.push(`<font>${spec.b ? "<b/>" : ""}${spec.i ? "<i/>" : ""}<sz val="${spec.sz || 10}"/>${spec.color ? `<color rgb="${spec.color}"/>` : ""}<name val="Calibri"/><family val="2"/></font>`); }
++        let fillId = 0;
++        if (spec.fill) {
++          if (!fillKey.has(spec.fill)) { fillKey.set(spec.fill, spec.fill); fills.push(spec.fill); }
++          fillId = 2 + Object.keys(FILLS).length + fills.indexOf(spec.fill);
++        }
++        const border = { none: 0, row: 1, grid: 3, box: 4 }[spec.border || "none"];
++        const numFmt = { int: 1, num: 166, date: 164, pct1: 170, signed: 169 }[spec.fmt] || 0;
++        const align = [`vertical="${spec.v || "center"}"`];
++        if (spec.h) align.push(`horizontal="${spec.h}"`);
++        if (spec.wrap) align.push('wrapText="1"');
++        if (spec.indent) align.push(`indent="${spec.indent}"`);
++        const attrs = [`numFmtId="${numFmt}"`, `fontId="${fontKey.get(f)}"`, `fillId="${fillId}"`, `borderId="${border}"`, 'xfId="0"', 'applyFont="1"', 'applyAlignment="1"'];
++        if (numFmt) attrs.push('applyNumberFormat="1"');
++        if (fillId) attrs.push('applyFill="1"');
++        if (border) attrs.push('applyBorder="1"');
++        if (spec.quote) attrs.push('quotePrefix="1"');
++        const index = XF.length + xfs.length;
++        xfs.push(`<xf ${attrs.join(" ")}><alignment ${align.join(" ")}/></xf>`);
++        byKey.set(key, index);
++        return index;
++      },
++    };
++  }
++
++  function stylesXml(extra = styleRegistry()) {
+     const fillNames = Object.keys(FILLS);
+     fillNames.forEach((name, i) => { FILL_INDEX[name] = i + 2; });
+     const fills = [
+@@ -83,12 +118,12 @@
+     });
+     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+ <styleSheet xmlns="${NS}">
+-<numFmts count="6"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="+0%;-0%;0%"/><numFmt numFmtId="168" formatCode="+0.0;-0.0;0.0"/><numFmt numFmtId="169" formatCode="+0;-0;0"/></numFmts>
+-<fonts count="3"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font></fonts>
+-<fills count="${fills.length}">${fills.join("")}</fills>
+-<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFE0C97A"/></left><right style="thin"><color rgb="FFE0C97A"/></right><top style="thin"><color rgb="FFE0C97A"/></top><bottom style="thin"><color rgb="FFE0C97A"/></bottom><diagonal/></border></borders>
++<numFmts count="7"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="+0%;-0%;0%"/><numFmt numFmtId="168" formatCode="+0.0;-0.0;0.0"/><numFmt numFmtId="169" formatCode="+0;-0;0"/><numFmt numFmtId="170" formatCode="0.0%"/></numFmts>
++<fonts count="${3 + extra.fonts.length}"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font>${extra.fonts.join("")}</fonts>
++<fills count="${fills.length + extra.fills.length}">${fills.join("")}${extra.fills.map((rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills>
++<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFE0C97A"/></left><right style="thin"><color rgb="FFE0C97A"/></right><top style="thin"><color rgb="FFE0C97A"/></top><bottom style="thin"><color rgb="FFE0C97A"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFFFFFFF"/></left><right style="thin"><color rgb="FFFFFFFF"/></right><top style="thin"><color rgb="FFFFFFFF"/></top><bottom style="thin"><color rgb="FFFFFFFF"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFC9C2B6"/></bottom><diagonal/></border></borders>
+ <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+-<cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs>
++<cellXfs count="${xfs.length + extra.xfs.length}">${xfs.join("")}${extra.xfs.join("")}</cellXfs>
+ <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+ <dxfs count="1"><dxf><font><color rgb="FF1E5B2F"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFD7F0DD"/><bgColor rgb="FFD7F0DD"/></patternFill></fill></dxf></dxfs>
+ <tableStyles count="0" defaultTableStyle="TableStyleLight1" defaultPivotStyle="PivotStyleLight16"/>
+@@ -169,6 +204,52 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' :
+ </worksheet>`;
+   }
+ 
++  /* Lägesblad: fri layout med titel, färgade block, rubrikrad med filter,
++     värmekarta och datastaplar. sheet.rows = [{ height, cells: [{ c, value,
++     type, style }] }] där radnummer = index + 1. */
++  function boardCell(ref, cell, extra) {
++    const style = extra.index(cell.style || {});
++    const value = cell.value;
++    if (value == null || value === "" || (typeof value === "number" && !Number.isFinite(value))) return `<c r="${ref}" s="${style}"/>`;
++    if (cell.type === "date") {
++      const serial = excelSerial(value);
++      return serial == null ? `<c r="${ref}" s="${style}"/>` : `<c r="${ref}" s="${style}"><v>${Math.floor(serial)}</v></c>`;
++    }
++    if (typeof value === "number") return `<c r="${ref}" s="${style}"><v>${value}</v></c>`;
++    const text = String(value);
++    const quoted = looksLikeFormula(text) ? extra.index({ ...(cell.style || {}), quote: true }) : style;
++    const preserve = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : "";
++    return `<c r="${ref}" s="${quoted}" t="inlineStr"><is><t${preserve}>${esc(text)}</t></is></c>`;
++  }
++  function boardXml(sheet, index, extra) {
++    const widths = sheet.widths || [];
++    const lastCol = colName(Math.max(0, widths.length - 1));
++    const lastRow = Math.max(1, sheet.rows.length);
++    const fr = sheet.freeze?.rows || 0, fc = sheet.freeze?.cols || 0;
++    const topLeft = `${colName(fc)}${fr + 1}`;
++    const pane = fr || fc ? `<pane${fc ? ` xSplit="${fc}"` : ""}${fr ? ` ySplit="${fr}"` : ""} topLeftCell="${topLeft}" activePane="${fc && fr ? "bottomRight" : fr ? "bottomLeft" : "topRight"}" state="frozen"/>` : "";
++    const rows = sheet.rows.map((row, r) => `<row r="${r + 1}"${row.height ? ` ht="${row.height}" customHeight="1"` : ""}>${(row.cells || [])
++      .slice().sort((a, b) => a.c - b.c).map((cell) => boardCell(`${colName(cell.c)}${r + 1}`, cell, extra)).join("")}</row>`).join("");
++    const merges = sheet.merges?.length ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : "";
++    const bars = (sheet.dataBars || []).map((bar, i) => `<conditionalFormatting sqref="${bar.ref}"><cfRule type="dataBar" priority="${i + 1}"><dataBar><cfvo type="num" val="0"/><cfvo type="max"/><color rgb="${bar.color}"/></dataBar></cfRule></conditionalFormatting>`).join("");
++    const print = sheet.print || {};
++    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
++<worksheet xmlns="${NS}" xmlns:r="${REL_NS}">
++<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
++<dimension ref="A1:${lastCol}${lastRow}"/>
++<sheetViews><sheetView workbookViewId="0" showGridLines="0"${index === 0 ? ' tabSelected="1"' : ""} zoomScale="${sheet.zoom || 100}">${pane}</sheetView></sheetViews>
++<sheetFormatPr defaultRowHeight="15"/>
++<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
++<sheetData>${rows}</sheetData>
++${sheet.filter ? `<autoFilter ref="${sheet.filter}"/>` : ""}
++${merges}
++${bars}
++<pageMargins left="0.3" right="0.3" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>
++<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
++<headerFooter><oddFooter>&amp;L${esc(print.title || sheet.name)}&amp;RSida &amp;P av &amp;N</oddFooter></headerFooter>
++</worksheet>`;
++  }
++
+   function tableXml(sheet, id) {
+     const cols = sheet.columns;
+     const ref = `A1:${colName(cols.length - 1)}${Math.max(2, sheet.rows.length + 1)}`;
+@@ -185,6 +266,7 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' :
+     const tableNames = new Set();
+     for (const sheet of workbook.sheets) {
+       if (!/^[^\\/?*[\]:]{1,31}$/.test(sheet.name)) throw new Error(`Ogiltigt bladnamn: ${sheet.name}`);
++      if (sheet.layout === "board") continue;
+       const headers = sheet.columns.map((c) => c.header);
+       if (new Set(headers.map((h) => h.toLowerCase())).size !== headers.length) throw new Error("Kolumnrubriker måste vara unika");
+       if (sheet.table) {
+@@ -201,8 +283,9 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' :
+     const sheets = workbook.sheets;
+     let tableId = 0;
+     const tables = [];
++    const extra = styleRegistry();
+     sheets.forEach((sheet, i) => {
+-      parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet, i)]);
++      parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheet.layout === "board" ? boardXml(sheet, i, extra) : sheetXml(sheet, i)]);
+       if (sheet.table) {
+         tableId++;
+         tables.push(tableId);
+@@ -214,13 +297,15 @@ ${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' :
+     const printTitles = sheets.map((s, i) => {
+       const quoted = `'${esc(s.name).replace(/'/g, "''")}'`;
+       const columns = s.print?.repeatFirstColumn ? `${quoted}!$A:$A,` : "";
+-      return `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${columns}${quoted}!$1:$1</definedName>`;
++      const titleRow = s.layout === "board" ? s.print?.titleRow || 1 : 1;
++      const filter = s.layout === "board" && s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${quoted}!${s.filter.replace(/([A-Z]+)(\d+)/g, "$$$1$$$2")}</definedName>` : "";
++      return `${filter}<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${columns}${quoted}!$${titleRow}:$${titleRow}</definedName>`;
+     }).join("");
+     parts.push(["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+ <workbook xmlns="${NS}" xmlns:r="${REL_NS}"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="16000" activeTab="0"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames>${printTitles}</definedNames><calcPr calcId="191029"/></workbook>`]);
+     parts.push(["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+ <Relationships xmlns="${PKG_REL}">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL_NS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`]);
+-    parts.push(["xl/styles.xml", stylesXml()]);
++    parts.push(["xl/styles.xml", stylesXml(extra)]);
+     const now = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+     parts.push(["docProps/core.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+ <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(workbook.title || "LeakSök")}</dc:title><dc:creator>LeakSök</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`]);
+diff --git a/tests/area-signals.test.js b/tests/area-signals.test.js
+index 9c291a2..1eecbf9 100644
+--- a/tests/area-signals.test.js
++++ b/tests/area-signals.test.js
+@@ -189,7 +189,9 @@ test('area: two timestamps on one day are only one supporting day',()=>{
+ test('area: broad simultaneous changes carry a drift/season caveat, export preserves exact subset',()=>{
+   const r=analyze(specs(12));assert.ok(r.areaSignals.length);
+   assert.ok(r.areaSignals.every(a=>a.broad && a.notes.some(n=>n.includes('importerade urvalet'))));
+-  const wb=Export.buildWorkbook([r.meters[0]]);
++  const all=Export.buildWorkbook([r.meters[0]]);
++  const wb={sheets:all.sheets.filter(s=>s.layout!=='board')};
++  assert.equal(all.sheets[0].name,'Läget');
+   assert.equal(wb.sheets[0].rows.length,1);
+   assert.equal(wb.sheets[1].rows.length,1);
+   assert.equal(wb.sheets[0].rows[0].id,r.meters[0].id);
+diff --git a/tests/download-browser.cjs b/tests/download-browser.cjs
+index 2f12cda..b566fe2 100644
+--- a/tests/download-browser.cjs
++++ b/tests/download-browser.cjs
+@@ -19,11 +19,13 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
+   async function download(trigger) {
+     const event = page.waitForEvent("download");
+     await trigger();
+-    const file = await (await event).path();
++    const done = await event;
++    const file = await done.path();
+     const parts = unzip(fs.readFileSync(file));
+-    const c = cells(parts["xl/worksheets/sheet1.xml"]);
++    // Blad 1 är lägesbladet, blad 2 arbetslistan.
++    const c = cells(parts["xl/worksheets/sheet2.xml"]);
+     const serials = Object.keys(c).filter((k) => /^B\d+$/.test(k) && k !== "B1").sort((a, b) => a.slice(1) - b.slice(1)).map((k) => c[k]);
+-    return { parts, cells: c, serials };
++    return { parts, cells: c, board: cells(parts["xl/worksheets/sheet1.xml"]), serials, name: done.suggestedFilename() };
+   }
+   try {
+     await page.goto("http://127.0.0.1:4174/", { waitUntil: "load" });
+@@ -51,10 +53,13 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
+     assert.equal(book.cells.B1, "Serienummer");
+     assert.equal(book.cells["B2@t"], "inlineStr");
+     assert.match(book.parts["xl/tables/table1.xml"], /ref="A1:K4"/);
+-    assert.match(book.parts["xl/worksheets/sheet1.xml"], /state="frozen"/);
+-    assert.match(book.parts["xl/worksheets/sheet1.xml"], /orientation="landscape" fitToWidth="1"/);
+-    assert.match(book.parts["xl/worksheets/sheet1.xml"], /"Ej utförd,Klar"/);
+-    assert.ok(book.parts["xl/worksheets/sheet2.xml"].includes("Analysunderlag") || book.parts["xl/workbook.xml"].includes("Analysunderlag"));
++    assert.match(book.parts["xl/worksheets/sheet2.xml"], /state="frozen"/);
++    assert.match(book.parts["xl/worksheets/sheet2.xml"], /orientation="landscape" fitToWidth="1"/);
++    assert.match(book.parts["xl/worksheets/sheet2.xml"], /"Ej utförd,Klar"/);
++    assert.ok(book.parts["xl/workbook.xml"].includes("Analysunderlag"));
++    assert.match(book.board.A1, /LÄGET JUST NU/);
++    assert.equal(book.board.A6, "Adress");
++    assert.equal(Object.keys(book.board).filter((k) => /^A\d+$/.test(k) && +k.slice(1) >= 7 && book.board[k] && !/värmekarta/.test(book.board[k])).length, 3, "Lägesbladet har samma tre mätare");
+ 
+     // Filtered "mark all" covers exactly the filtered hits, and says so.
+     await page.locator("#search").fill("LÅGNIVÅVÄGEN");
+@@ -107,6 +112,22 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
+     book = await download(async () => { await page.locator('#worklistDialog [data-act="export"]').click(); await page.locator('#exportDialog [data-act="download"]').click(); });
+     assert.equal(book.serials.length, 1);
+ 
++    // Hela listan, t.ex. Åk ut, som Excel med lägesblad – utan att markera något.
++    await page.locator('#worklistDialog [data-act="close"]').click().catch(() => {});
++    await page.evaluate(() => { state.marked.clear(); LeakApp.setList("dispatch", null, "list"); });
++    const dispatchCount = await page.evaluate(() => state.visible.length);
++    assert.ok(dispatchCount > 0);
++    const listButton = page.locator('#selectionBar .sel-actions > [data-sel="excel-list"]');
++    assert.equal(await listButton.innerText(), "Excel");
++    assert.equal(await listButton.getAttribute("aria-label"), `Excel: hela listan Åk ut, ${dispatchCount} mätare`);
++    await listButton.click();
++    assert.match(await page.locator("#exportTitle").innerText(), new RegExp(`Exportera ${dispatchCount} mätare`));
++    book = await download(() => page.locator('#exportDialog [data-act="download"]').click());
++    assert.equal(book.serials.length, dispatchCount, "Hela listan, inget mer");
++    assert.equal(book.board.A1, "ÅK UT · LÄGET JUST NU");
++    assert.match(book.name, /^Leaksok-Ak-ut-\d{4}-\d{2}-\d{2}-\d+-matare\.xlsx$/);
++    assert.match(book.parts["xl/worksheets/sheet1.xml"], /type="dataBar"/);
++
+     // Phone layout of the work list.
+     await page.setViewportSize({ width: 390, height: 844 });
+     await page.locator("#openWorklist").click().catch(() => {});
+diff --git a/tests/interest-rank.test.js b/tests/interest-rank.test.js
+index fedfa1b..5009ea2 100644
+--- a/tests/interest-rank.test.js
++++ b/tests/interest-rank.test.js
+@@ -78,9 +78,9 @@ test('rank and explanation survive downloadable XLSX as numeric data', async ()
+   const m = run(files(2));
+   const bytes = await Xlsx.write(FieldExport.buildWorkbook([m]));
+   const parts = unzip(bytes);
+-  const analysis = cells(parts['xl/worksheets/sheet2.xml']);
++  const analysis = cells(parts['xl/worksheets/sheet3.xml']);
+   const column = Object.keys(analysis).find(k => /^[A-Z]+1$/.test(k) && analysis[k] === 'Kamstrup intresserang').slice(0, -1);
+   assert.equal(analysis[`${column}2`], 2);
+-  assert.match(parts['xl/worksheets/sheet1.xml'], /Kamstrup läckförslag/);
+-  assert.match(parts['xl/worksheets/sheet3.xml'], /inte en procentsats/);
++  assert.match(parts['xl/worksheets/sheet2.xml'], /Kamstrup läckförslag/);
++  assert.match(parts['xl/worksheets/sheet4.xml'], /inte en procentsats/);
+ });
+diff --git a/tests/minimum-flow.test.js b/tests/minimum-flow.test.js
+index 290099a..d544c9b 100644
+--- a/tests/minimum-flow.test.js
++++ b/tests/minimum-flow.test.js
+@@ -39,7 +39,7 @@ test('Dated current positive minimum flow suggests checking customer-side instal
+   assert.ok(m.summary.includes('Minimiflöde') || m.summary.includes('minimiflöde'));
+   assert.ok(m.action.includes('fastighetsägaren'));
+   const workbook = FieldExport.buildWorkbook([m]);
+-  assert.equal(workbook.sheets[1].rows[0].minimumFlow, 12.5);
++  assert.equal(workbook.sheets.find((s) => s.name === "Analysunderlag").rows[0].minimumFlow, 12.5);
+ });
+ 
+ test('Missing, stale or future flow dates do not suppress an acoustic warning', () => {
+diff --git a/tests/xlsx.test.js b/tests/xlsx.test.js
+index e75012d..848cd21 100644
+--- a/tests/xlsx.test.js
++++ b/tests/xlsx.test.js
+@@ -26,10 +26,11 @@ test("arbetsboken har rätt blad, tabeller, frysning, validering och utskrift",
+   const labels = { "00012345": { comment: "=SUM(A1) kolla ventil" } };
+   const bytes = await Xlsx.write(FieldExport.buildWorkbook(chosen, { labels, exportedAt: new Date("2026-09-21T07:00:00") }));
+   const parts = unzip(bytes);
+-  assert.match(parts["xl/workbook.xml"], /<sheet name="Arbetslista" sheetId="1"/);
+-  assert.match(parts["xl/workbook.xml"], /<sheet name="Analysunderlag" sheetId="2"/);
+-  assert.match(parts["xl/workbook.xml"], /_xlnm.Print_Titles" localSheetId="0">'Arbetslista'!\$1:\$1/);
+-  const list = parts["xl/worksheets/sheet1.xml"];
++  assert.match(parts["xl/workbook.xml"], /<sheet name="Läget" sheetId="1"/);
++  assert.match(parts["xl/workbook.xml"], /<sheet name="Arbetslista" sheetId="2"/);
++  assert.match(parts["xl/workbook.xml"], /<sheet name="Analysunderlag" sheetId="3"/);
++  assert.match(parts["xl/workbook.xml"], /_xlnm.Print_Titles" localSheetId="1">'Arbetslista'!\$1:\$1/);
++  const list = parts["xl/worksheets/sheet2.xml"];
+   assert.match(list, /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/);
+   assert.match(list, /<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"\/>/);
+   assert.match(list, /<pageSetUpPr fitToPage="1"\/>/);
+@@ -58,10 +59,10 @@ test("arbetsboken har rätt blad, tabeller, frysning, validering och utskrift",
+   assert.equal(c[`A${formulaRow}`], '=HYPERLINK("http://x")');
+   assert.match(xf[c[`A${formulaRow}@s`]], /quotePrefix="1"/);
+   assert.doesNotMatch(list, /<f>/, "No formulas anywhere");
+-  const analysis = cells(parts["xl/worksheets/sheet2.xml"]);
++  const analysis = cells(parts["xl/worksheets/sheet3.xml"]);
+   assert.equal(analysis.A1, "Adress");
+   assert.ok(Object.values(analysis).includes("P = E/F − 1"));
+-  assert.match(parts["xl/worksheets/sheet2.xml"], /<pane xSplit="1" ySplit="1"/);
++  assert.match(parts["xl/worksheets/sheet3.xml"], /<pane xSplit="1" ySplit="1"/);
+   assert.match(parts["[Content_Types].xml"], /table\+xml/);
+ });
+ 
+@@ -79,7 +80,7 @@ test("exakt de valda mätarna exporteras i vald ordning", async () => {
+   const all = meters();
+   const chosen = all.filter((m) => m.id !== "2");
+   const parts = unzip(await Xlsx.write(FieldExport.buildWorkbook(chosen, { sort: "address" })));
+-  const c = cells(parts["xl/worksheets/sheet1.xml"]);
++  const c = cells(parts["xl/worksheets/sheet2.xml"]);
+   assert.deepEqual([c.A2, c.A3], ["HÖGVÄGEN 3 TUMBA 14730", "LÅGNIVÅVÄGEN 1 TUMBA 14730"]);
+   assert.equal(c.A4, undefined);
+ });
+@@ -94,3 +95,53 @@ test("export och app använder samma analysvärden", async () => {
+   assert.equal(row.P, m.excel.P);
+   assert.match(row.refPeriod, /1 sep–20 sep 2026, 20 avläsningar/);
+ });
++
++test("lägesbladet: titel, block, filter, datastapel, värmekarta och lagade sist", async () => {
++  const all = meters();
++  const labels = {
++    "3": { type: "repaired", repairedDate: "2026-09-18", confirmedDate: "2026-09-16", lineType: "SV", comment: "=1+1 servis bytt" },
++    "00012345": { type: "leak", confirmedDate: "2026-09-19", lineType: "AV" },
++  };
++  const wb = FieldExport.buildWorkbook(all, { labels, listName: "Åk ut", population: all, exportedAt: new Date("2026-09-21T07:00:00") });
++  assert.deepEqual(wb.sheets.map((s) => s.name), ["Läget", "Arbetslista", "Analysunderlag", "Definitioner"]);
++  const parts = unzip(await Xlsx.write(wb));
++  const board = parts["xl/worksheets/sheet1.xml"];
++  const c = cells(board);
++  assert.equal(c.A1, "ÅK UT · LÄGET JUST NU");
++  assert.match(board, /<mergeCell ref="A1:X1"\/>/);
++  assert.match(board, /showGridLines="0"/);
++  assert.match(board, /<pane xSplit="1" ySplit="6" topLeftCell="B7" activePane="bottomRight" state="frozen"\/>/);
++  assert.match(board, /<autoFilter ref="A6:X9"\/>/);
++  assert.match(board, /<conditionalFormatting sqref="H7:H9"><cfRule type="dataBar"/);
++  assert.doesNotMatch(board, /<f>/, "Inga formler");
++  assert.deepEqual(["A6", "B6", "C6", "D6", "E6", "F6", "G6", "H6", "I6", "J6", "W6", "X6"].map((r) => c[r]),
++    ["Adress", "Status", "Sida", "Ledning", "Konstaterad", "Lagad", "Dagar", "Nivå nu", "Topp % i nätet", "Trend", "Vad mätaren visar", "Nästa steg / kommentar"]);
++  assert.deepEqual(["K6", "V6"].map((r) => c[r]), ["okt", "sep"], "Tolv månader bakåt, senaste månaden sist");
++  assert.equal(c.A7, "LÅGNIVÅVÄGEN 1 TUMBA 14730", "Aktiv läcka först");
++  assert.equal(c.B7, "Aktiv läcka");
++  assert.equal(c.D7, "Huvudledning");
++  assert.equal(c.A9, "HÖGVÄGEN 3 TUMBA 14730", "Lagad sist");
++  assert.equal(c.B9, "Lagad");
++  assert.equal(c.D9, "Servis");
++  assert.equal(c.X9, "=1+1 servis bytt");
++  const styles = parts["xl/styles.xml"];
++  const xf = [...styles.match(/<cellXfs[\s\S]*<\/cellXfs>/)[0].matchAll(/<xf [^>]*>/g)].map((m) => m[0]);
++  assert.match(xf[c["X9@s"]], /quotePrefix="1"/, "Formelliknande kommentar blir text");
++  for (const r of [7, 8, 9]) assert.ok(c[`I${r}`] > 0 && c[`I${r}`] <= 1, "Topp % är en andel 0–1");
++  assert.equal(c.A4, 0, "Block: Åk ut");
++  assert.equal(c.C4, 1, "Block: aktiva läckor");
++  assert.equal(c.Q4, 1, "Block: lagade");
++  assert.ok(Math.abs(c.E7 - Xlsx.excelSerial(new Date("2026-09-19T00:00:00"))) < 1, "Konstaterad som datum");
++  assert.equal(FieldExport.fileName(new Date("2026-12-01T08:00:00"), 12, "Åk ut"), "Leaksok-Ak-ut-2026-12-01-12-matare.xlsx");
++  assert.equal(FieldExport.fileName(new Date("2026-12-01T08:00:00"), 3), "Leaksok-Arbetslista-2026-12-01-3-matare.xlsx");
++});
++
++test("lägesbladet: topp % räknas mot hela nätet, inte bara urvalet", () => {
++  const all = meters();
++  const one = all.filter((m) => m.id === "00012345");
++  const alone = FieldExport.situationBoard(one, { population: one });
++  const inNet = FieldExport.situationBoard(one, { population: all });
++  const top = (sheet) => sheet.rows[6].cells.find((x) => x.c === 8).value;
++  assert.equal(top(alone), 1);
++  assert.ok(top(inNet) < 1 && top(inNet) > 0);
++});
+-- 
+2.43.0
+
