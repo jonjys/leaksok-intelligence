@@ -88,6 +88,7 @@
       minimumFlow: m.excel.minimumFlow,
       minimumFlowAt: m.excel.minimumFlowAt,
       infoCode: m.codes.infoCode,
+      repairs: (m.repairs?.events || []).map((e) => `${e.dropDay}: ${e.plateau} → ${e.after} efter ${e.plateauDays} dagar förhöjd (${e.confidence} säkerhet${e.likelySystem ? ", troligen driftändring" : ""})`).join("\n"),
       events: [m.codes.activeEvents, m.codes.closedEvents && `stängd: ${m.codes.closedEvents}`, m.codes.follow && "Följs i Kamstrup"].filter(Boolean).join(" · "),
       quality: m.dataQuality.join("\n"),
       observations: m.observations.join("\n"),
@@ -328,6 +329,7 @@
             { header: "Minimiflöde (l/h)", key: "minimumFlow", type: "number", width: 16 },
             { header: "Minimum flödesdatum", key: "minimumFlowAt", type: "date", width: 18 },
             { header: "Aktiva händelser", key: "events", width: 14 },
+            { header: "Troliga lagningar enligt kurvan", key: "repairs", width: 44 },
             { header: "Datakvalitet", key: "quality", width: 42 },
             { header: "Observationer", key: "observations", width: 60 },
             { header: "Möjliga förklaringar", key: "explanations", width: 46 },
@@ -371,6 +373,7 @@
     { term: "Topp % i nätet", text: "Andel av alla importerade mätare som har samma eller högre nivå just nu. 1 % = bland de högsta i nätet. Rosa när mätaren hör till de 5 % högsta." },
     { term: "Trend", text: "Median senaste 14 dagarna mot dagarna 15–45 bakåt. ▲ ökar / ▼ sjunker när skillnaden är minst 15 % (och minst 2 i nivå), annars ● stabil." },
     { term: "Månadskolumner", text: "Månadens median av nivåvärdet, färgad som värmekarta: vitt under 12, ljust orange 12–35, orange 35–100, rött från 100." },
+    { term: "Troliga lagningar enligt kurvan", text: "Förhöjd nivå som hållit minst en vecka och sedan gått tillbaka till nära nivån före ökningen. Kurvan visar inte orsaken: lagning, avstängning och ändrad förbrukning ser lika ut. Samtidiga fall på många adresser räknas som driftändring. Kravet anpassas efter registrerade lagningar när minst fem stämt med kurvan." },
     { term: "Smart koll", text: "Efter varje import: växer eller föll tillbaka sedan förra avläsningen, slutat skicka, smygande ökning över månader, kommer och går, igen efter lagning, troligen inte läcka (säsong, pump, mätarbyte, hela gatan samma dag, störmiljö, DRY) och Kamstrup mot LeakSök. Ändrar aldrig status; visas i Vad mätaren visar." },
     { term: "Sida / Ledning", text: "Kommun eller kund. Huvudledning/Servis kommer från ditt beslut (AV/SV). Med frågetecken (Huvudledning?, Servis?) är det analysens gissning utifrån grannarna, inte konstaterat." },
   ];
