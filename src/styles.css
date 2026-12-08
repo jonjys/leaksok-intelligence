@@ -963,3 +963,8 @@ body.has-focus .c-status .prio { display: none; }
 .ch-repair line { stroke: #2e6b3f; stroke-width: 2; stroke-dasharray: 5 3; }
 .ch-repair text { fill: #2e6b3f; font-size: 11px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .repair-list { margin: 6px 0; padding-left: 18px; font-size: 13px; line-height: 1.4; }
+
+/* Nya mätare på gatan: gemensam median */
+.ch-group path { fill: none; stroke: #8a5a00; stroke-width: 2; stroke-dasharray: 6 4; }
+.ch-group text { fill: #8a5a00; font-size: 11px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.detail-newgroup .hint { margin-top: 6px; }

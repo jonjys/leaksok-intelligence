@@ -53,6 +53,7 @@ jobs:
       - run: node tests/pooled-browser.cjs
       - run: node tests/smart-browser.cjs
       - run: node tests/repairs-browser.cjs
+      - run: node tests/new-meters-browser.cjs
       - run: node tests/polish-browser.cjs
       - run: node tests/field-phone-browser.cjs
       - run: node tests/field-ai-browser.cjs
