@@ -457,6 +457,60 @@
     render();
     window.LeakAI?.refreshContext();
     resolveCaseNeighbors();
+    scheduleSelfCheck();
+  }
+
+  // Smart koll som helsida (dator): öppen panel täcker fönstret, sidan bakom står still.
+  const wide = () => matchMedia("(min-width: 761px)").matches;
+  const smartPanel = () => els.brief.querySelector(".area-signals");
+  function syncSmartPage() { document.body.classList.toggle("sk-page", Boolean(smartPanel()?.open && wide())); }
+  function closeSmartPage() { const p = smartPanel(); if (p?.open) { p.open = false; } syncSmartPage(); }
+  document.addEventListener("toggle", (event) => { if (event.target.matches?.(".area-signals")) syncSmartPage(); }, true);
+  addEventListener("resize", syncSmartPage);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && document.body.classList.contains("sk-page") && !document.querySelector("dialog[open]")) { closeSmartPage(); event.stopPropagation(); }
+  });
+  // Ett val i panelen (lista, mätare, karta) stänger den innan valet utförs; hoppmenyn gör det inte.
+  document.addEventListener("click", (event) => {
+    const t = event.target;
+    if (!document.body.classList.contains("sk-page") || !t.closest) return;
+    const jumpTo = t.closest("[data-jump]");
+    if (jumpTo) { document.getElementById(jumpTo.dataset.jump)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return; }
+    // Panelens egna val och alla klick utanför den (lista, markera, karta) stänger den.
+    if (!t.closest(".area-signals") || t.closest(".area-signals button, .area-signals [data-list]")) closeSmartPage();
+  }, true);
+
+  // Din träffsäkerhet: spelar upp registrerade läckor i bakgrunden, ett fall i taget.
+  let selfCheckTimer = 0, selfCheckKey = "";
+  function scheduleSelfCheck() {
+    if (!window.LeakSelfCheck) return;
+    const wanted = LeakSelfCheck.casesOf(state.labels);
+    const key = `${state.files.length}|${wanted.map((c) => `${c.id}:${c.date}`).join(",")}`;
+    if (wanted.length < LeakSelfCheck.RULES.minCases) { state.selfCheck = null; selfCheckKey = ""; clearTimeout(selfCheckTimer); return; }
+    if (key === selfCheckKey) return;
+    selfCheckKey = key; clearTimeout(selfCheckTimer);
+    const ctx = LeakSelfCheck.prepare(state.files, state.labels), done = [];
+    const step = () => {
+      if (selfCheckKey !== key) return;
+      if (done.length < ctx.wanted.length) {
+        try { done.push(LeakSelfCheck.replayCase(ctx, ctx.wanted[done.length], Engine)); } catch { done.push({ ...ctx.wanted[done.length], status: "skipped", reason: "kunde inte spelas upp" }); }
+        selfCheckTimer = setTimeout(step, 0); return;
+      }
+      state.selfCheck = LeakSelfCheck.summarize(done);
+      render();
+    };
+    selfCheckTimer = setTimeout(step, 600);
+  }
+  function selfCheckLine() {
+    const c = state.selfCheck;
+    return c?.enough ? `Din träffsäkerhet: ${c.seen} av ${c.tested} registrerade läckor syntes i förväg som Misstänk eller Åk ut (${c.share} %). Se Om analysen.` : "";
+  }
+  function selfCheckHtml() {
+    const c = state.selfCheck;
+    if (!c?.tested) return `<h3>Din träffsäkerhet</h3><p>Visas när minst ${LeakSelfCheck.RULES.minCases} läckor är registrerade som Konstaterad läcka eller Lagad.</p>`;
+    const missed = c.missed.map((m) => `<li>${esc(m.address)} · läcka ${esc(m.date)} · högsta bedömning före: ${esc(Engine.CATEGORY[m.lastCategory]?.label || m.lastCategory || "–")}</li>`).join("");
+    const seen = c.cases.filter((m) => m.status === "seen").map((m) => `<li>${esc(m.address)} · läcka ${esc(m.date)} · flaggad ${m.firstSeen.leadDays} dagar före (${esc(Engine.CATEGORY[m.firstSeen.category]?.label || m.firstSeen.category)})</li>`).join("");
+    return `<h3>Din träffsäkerhet</h3><p>${c.seen} av ${c.tested} registrerade läckor syntes i förväg (${c.share} %). Varje läcka spelas upp dag för dag fram till datumet med samma regler som i dag, utan Kamstrups koder och rang. Sedd = Misstänk eller Åk ut någon gång de ${LeakSelfCheck.RULES.windowDays} dagarna före datumet. Siffran gäller dina registrerade fall, inte hur det går framöver.${c.skipped.length ? ` ${c.skipped.length} fall gick inte att pröva (för få exportdagar före datumet).` : ""}</p>${seen ? `<details><summary>Sedda i förväg (${c.seen})</summary><ul>${seen}</ul></details>` : ""}${missed ? `<details open><summary>Missade (${c.missed.length})</summary><ul>${missed}</ul></details>` : ""}`;
   }
 
   // ---------------- filtering ----------------
@@ -573,6 +627,7 @@
         : "Kontrollera först visar vilka uppgifter som saknas inför fältbesök.";
       els.brief.insertAdjacentHTML("beforeend", `<div class="field-overview"><div><b>${ready ? `${ready} redo för fältkontroll` : "Inga redo för fältkontroll i urvalet"}</b><p>${note}</p></div><div class="field-lanes" role="group" aria-label="Fältberedskap"><button type="button" data-field-lane="ready" aria-pressed="${lane === "ready"}">Åk ut <b>${ready}</b></button><button type="button" data-field-lane="check" aria-pressed="${lane === "check"}">Kontrollera först <b>${check}</b></button></div></div>`);
     }
+    if (selfCheckLine()) els.brief.insertAdjacentHTML("beforeend", `<p class="season-notice self-check">${esc(selfCheckLine())}</p>`);
     if (state.list === "seasonal") {
       const verified = state.visible.filter(m => m.season?.status === "verified" || m.label?.type === "seasonal").length;
       const possible = state.visible.filter(m => m.season?.status === "possible" && m.label?.type !== "seasonal").length;
@@ -595,11 +650,23 @@
       ].filter(Boolean).join(" · ");
       const preview = topPooled ? `${label[topPooled.type]} ${topPooled.peak.address}` : areaPreview || (pooledSingles ? "Enskilda källor" : "Läckmönster och troliga förklaringar");
       const smartHtml = smartLists.length ? `<div class="smart-chips" role="group" aria-label="Smart koll">${smartLists.map(([key, n]) => `<button type="button" class="smart-chip chip-${key}" data-list="${key}" title="${esc(LIST[key].hint || "")}"><b>${n.toLocaleString("sv-SE")}</b> ${esc(LIST[key].label)}</button>`).join("")}</div>` : "";
-      const pooledHtml = pooledGroups.length || pooledSingles ? `<div class="area-signal-list pooled-signals">${pooledGroups.slice(0, 8).map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(label[f.type])} · ${esc(f.peak.address)}</b><span class="sub">${f.risingBuildings} adresser · sedan ${esc(f.onset)} · styrka ${String(f.strength).replace(".", ",")}${f.pattern === "growing" ? " · växer" : ""}</span></div></div><p>${esc(f.summary)}</p><p>${esc(f.action)}</p><button type="button" class="secondary" data-pooled="${esc(f.id)}">Markera ${f.ids.length} och visa på kartan</button></div>`).join("")}${pooledSingles ? `<p class="small">Enskilda källor: ${pooledSingles} mätare stiger tydligt medan grannarna är oförändrade. Pekar på servis (SV), ventil eller fastighet. De är märkta "Enskild källa · SV?" i listan.</p>` : ""}</div>` : "";
+      const pooledHtml = pooledGroups.length || pooledSingles ? `<div class="area-signal-list pooled-signals">${pooledGroups.map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(label[f.type])} · ${esc(f.peak.address)}</b><span class="sub">${f.risingBuildings} adresser · sedan ${esc(f.onset)} · styrka ${String(f.strength).replace(".", ",")}${f.pattern === "growing" ? " · växer" : ""}</span></div></div><p>${esc(f.summary)}</p><p>${esc(f.action)}</p><button type="button" class="secondary" data-pooled="${esc(f.id)}">Markera ${f.ids.length} och visa på kartan</button></div>`).join("")}${pooledSingles ? `<p class="small">Enskilda källor: ${pooledSingles} mätare stiger tydligt medan grannarna är oförändrade. Pekar på servis (SV), ventil eller fastighet. De är märkta "Enskild källa · SV?" i listan.</p>` : ""}</div>` : "";
       const primary = state.areaSignals.slice(0, 5), extra = state.areaSignals.slice(5);
       const areaHtml = state.areaSignals.length ? `<div class="area-signal-list">${pooledHtml ? `<p class="kicker area-kicker">Områdeskollen</p>` : ""}${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div>` : "";
-      els.brief.insertAdjacentHTML("beforeend", `<details class="area-signals"${areaOpen ? " open" : ""}><summary><span>${esc(parts)}</span><b>${esc(preview)}</b></summary>${smartHtml}${pooledHtml}${areaHtml}</details>`);
+      // Enskilda källor (SV?) som egna kort: en mätare stiger medan grannarna står still.
+      const singles = (state.pooledSignals?.findings || []).filter((f) => f.type === "single_source");
+      const singlesHtml = singles.length ? `<div class="area-signal-list single-sources">${singles.map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(f.peak.address)}</b><span class="sub">${esc(String(f.peak.base).replace(".", ","))} → ${esc(String(f.peak.current).replace(".", ","))} · sedan ${esc(f.onset)} · ${f.neighborBuildings} grannhus oförändrade</span></div></div><p>${esc(f.action)}</p><button type="button" class="secondary" data-focus="${esc(f.peak.id)}">Visa mätaren</button></div>`).join("")}</div>` : "";
+      const sections = [
+        smartHtml ? ["sk-smart", "Smart koll", smartHtml] : null,
+        pooledGroups.length ? ["sk-pooled", "Gemensamma ökningar", pooledHtml.replace(/<p class="small">Enskilda källor:[^]*?<\/p>/, "")] : null,
+        singles.length ? ["sk-single", "Enskilda källor (SV?)", singlesHtml] : null,
+        state.areaSignals.length ? ["sk-area", "Områdeskollen", areaHtml] : null,
+      ].filter(Boolean);
+      const jump = sections.length > 1 ? `<nav class="sk-jump" aria-label="Hoppa till">${sections.map(([id, title]) => `<button type="button" data-jump="${id}">${esc(title)}</button>`).join("")}</nav>` : "";
+      els.brief.insertAdjacentHTML("beforeend", `<details class="area-signals"${areaOpen ? " open" : ""}><summary><span>${esc(parts)}</span><b>${esc(preview)}</b><span class="sk-close" aria-hidden="true">Stäng ✕</span></summary>${jump}${sections.map(([id, title, html]) => `<section class="sk-section" id="${id}"><h3 class="sk-title">${esc(title)}</h3>${html}</section>`).join("")}</details>`);
+      syncSmartPage();
     }
+    syncSmartPage();
     window.LeakAI?.refreshBadge();
   }
 
@@ -1380,6 +1447,7 @@
           <li>Leak Detector-händelse Läckage anger inte om läckan ligger före eller efter mätaren. Ej fastställt och Annat brus är händelser, inte läcka.</li>
           <li>Stängda händelser och Kamstrups Följ-markering visas som information.</li></ul>
         <h3>Säsong och grannar</h3><p>Verifierat årsmönster kräver minst två växlingar vinter/sommar. En vinter och en sommar räknas bara som möjligt mönster. Samtidig ökning på samma adress eller gata visas som möjlig gemensam påverkan – det visar inte läckans plats. Avstånd visas bara när båda adresserna har exakt kartposition.</p>
+        ${selfCheckHtml()}
         <h3>Manuella beslut</h3><p>Konstaterad läcka och Lagad sätts bara manuellt. Automatiken markerar aldrig en läcka som lagad för att värdet sjunker. Bevaka är din manuella lista; Misstänk är automatisk upptäckt. Säsong/störning dämpar ett känt mönster men en tydlig ny avvikelse visas ändå.</p>
       </div>`;
     els.rulesDialog.showModal();

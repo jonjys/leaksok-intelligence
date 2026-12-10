@@ -42,12 +42,16 @@ const Evidence = require('../server/ai-evidence');
     assert.equal(packet.cases.filter(c=>c.areaGroup?.trend?.medianDelta===5).length,3);
     assert.ok(Evidence.build(packet).cases.some(c=>c.evidence.some(e=>e.title==='Samstämmig nivåökning')));
     assert.doesNotMatch(JSON.stringify(packet),/SAMKLANGSVÄGEN|VÄRMEREFERENSVÄGEN|98100001/);
+    await page.keyboard.press('Escape');
     await page.locator('#rail [data-list="dispatch"]').click();
     await page.locator('.field-lanes [data-field-lane="check"]').click();
     assert.equal(await page.evaluate(ids=>ids.every(id=>state.visible.some(m=>m.id===id)),areaIds),true);
     assert.equal(await page.locator('#rows tr.row').count(),4);
     assert.match(await page.locator('#rows').textContent(),/KONTROLLERA FÖRST/);
     await page.locator('#rail [data-list="all"]').click();
+    // Esc stängde helsidan; öppna den igen.
+    assert.equal(await page.locator('#brief .area-signals').evaluate((el)=>el.open),false,'Esc stänger helsidan');
+    await page.locator('#brief .area-signals > summary').click();
     await page.locator('#brief [data-area-signal]').first().click();
     assert.deepEqual((await page.evaluate(()=>[...state.marked])).sort(),areaIds);
     await page.locator('button[data-view="list"]').click();
