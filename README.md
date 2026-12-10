@@ -109,6 +109,15 @@ Appen läser kurvorna och markerar var läckor sannolikt har lagats: en förhöj
 - **Ny ökning efter lagning:** stiger nivån igen efter ett trolig lagning visas det som **Ny ökning efter lagning** under Smygande & återkommande.
 - Allt körs lokalt i webbläsaren. Inget skickas någonstans.
 
+## Nya mätare på en gata (src/new-meters.js)
+
+Nya mätare saknar egen historik, så de jämförs med de andra nya mätarna på samma gata: **gatans median** (median av varje mätares senaste sju avläsningsdagar) är den gemensamma referensen. En mätare som ligger minst fyra och tre normala spridningar över medianen pekas ut som **Högre än nya mätare på gatan** och hamnar i listan **Fler listor → Nya mätare som avviker**. Grafen visar medianen per dag som en streckad linje, och Excel-underlaget har en egen kolumn. Inget ändrar kategori eller beslut.
+
+- **Markera en hel gata:** välj en mätare (eller några), **Markera → Markera hela gatan** markerar alla mätare på samma gata, även de som inte syns i listan.
+- **Välj bara de som är nya:** markera just de mätarna och välj **Beslut → Nya mätare (jämför med gatan)**. Finns manuellt markerade mätare på en gata används bara de, och de behöver minst tre. De hålls också utanför områdeskollen.
+- **Automatiskt:** tre eller fler mätare på samma gata vars historik börjar inom en vecka från varandra, minst en vecka efter att appen började se exporterna och inom 60 dagar. Det kräver minst två veckors historik i appen, annars går det inte att veta vad som är nytt. Appen kan inte se skillnad på en ny mätare och en mätare som bara saknats i exporterna, så kontrollera förslaget.
+- DRY-mätare och mätare utan avläsning de senaste tre dagarna räknas inte med.
+
 ## Excel-arbetslista (src/field-export.js, src/xlsx-writer.js)
 
 **Arbetslista** finns också som egen lista i vänstermenyn (i mobilen i listväljaren), och **Visa på karta** i arbetslistans dialog öppnar den direkt. Listan och kartan visar då bara mätarna du lagt i arbetslistan, även sådana i dolda grupper som Efter mätare eller Säsong. Tar du bort en mätare ur arbetslistan försvinner den från kartan direkt, även om den var markerad: markeringen släpps. En kommentar visas direkt i de andra öppna kommentarsfälten för samma mätare (utfälld rad, Stor graf och arbetslistan), så en senare ändring där skriver inte över den.

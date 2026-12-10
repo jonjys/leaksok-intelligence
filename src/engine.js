@@ -11,10 +11,11 @@
     root.LeakCaseLearning || (typeof require === "function" ? require("./case-learning.js") : null),
     root.LeakPooledSignals || (typeof require === "function" ? require("./pooled-signals.js") : null),
     root.LeakInsights || (typeof require === "function" ? require("./insights.js") : null),
-    root.LeakRepairs || (typeof require === "function" ? require("./repairs.js") : null));
+    root.LeakRepairs || (typeof require === "function" ? require("./repairs.js") : null),
+    root.LeakNewMeters || (typeof require === "function" ? require("./new-meters.js") : null));
   if (typeof module === "object" && module.exports) module.exports = api;
   root.LeakEngine = api;
-}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights, Repairs) {
+}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights, Repairs, NewMeters) {
   const DAY = 86400000;
   const RULES = Object.freeze({
     absMin: 2,            // smallest change in export units that can count
@@ -1208,10 +1209,23 @@
         else if (last && r.sinceDays <= Repairs.RULES.recentDays && r.sinceDays >= 0) add("repaired_curve", "change", "Trolig lagning", `Förhöjd nivå (${last.plateau}, ${last.plateauDays} dagar) föll tillbaka ${last.dropDay} till ${last.after}${last.common ? `, samtidigt som ${last.common.meters - 1} andra på samma gata` : ""}. Kurvan visar ingen orsak: lagning, avstängning och ändrad förbrukning ser lika ut.`);
       }
     }
+    // Nya mätare på en gata: gatans median som gemensam referens.
+    let newMeters = null;
+    if (NewMeters) {
+      try { newMeters = NewMeters.build(results, { labels, latestExport: prepared.latestExport, placeOf }); } catch { newMeters = null; }
+      if (newMeters) for (const m of results) {
+        const info = newMeters.byMeter.get(m.id);
+        if (!info) continue;
+        m.newGroup = info;
+        const add = (code, group, tag, text) => (m.insights || (m.insights = [])).push({ code, group, tag, text });
+        add("new_group", "scale", info.source === "manual" ? "Nya mätare (markerade)" : "Nya mätare på gatan", `${NewMeters.describe(info)} Egen historik saknas, så gatans median är referensen.`);
+        if (info.outlier) add("new_group_outlier", "leak", "Högre än nya mätare på gatan", `Nivån ${info.level} är ${info.delta} över medianen ${info.median} för de ${info.n} nya mätarna på gatan (normal spridning ca ${info.spread}). Kontrollera om det är en servisläcka eller en mätare som sitter annorlunda.`);
+      }
+    }
     for (const m of results) for (const i of m.insights || []) {
       if (i.code !== "new_signal") m.observations.push(`Smart koll · ${i.tag}: ${i.text}`);
     }
-    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, repairs, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
+    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, repairs, newMeters, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
   }
 
   /* files → analysed meters. labels: { id: label }. */

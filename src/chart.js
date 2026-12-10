@@ -65,7 +65,8 @@
     const cmp = History.compare(all, compare);
     const f = meter.finding || {};
     const refLevels = [f.ref?.level, f.now?.level, cmp.reference?.value].filter(Number.isFinite);
-    const yMax = niceMax(Math.max(...visible.map((p) => p.value), ...refLevels, 5));
+    const groupSeries = (meter.newGroup?.series || []).filter((p) => p.date >= start);
+    const yMax = niceMax(Math.max(...visible.map((p) => p.value), ...refLevels, ...groupSeries.map((p) => p.value), 5));
     const left = 40, right = width - 12, top = 14, bottom = height - (compact ? 24 : 28);
     const t0 = start.getTime(), t1 = Math.max(end.getTime(), t0 + DAY);
     const xOf = (d) => left + ((d.getTime() - t0) / (t1 - t0)) * (right - left);
@@ -143,6 +144,12 @@
       const joined = i > 0 && History.calendarDays(visible[i - 1].date, p.date) <= gapLimit;
       path += `${joined ? "L" : "M"}${xOf(p.date).toFixed(1)},${yOf(p.value).toFixed(1)}`;
     });
+    // Nya mätare på gatan: gemensam median per dag som streckad linje.
+    if (groupSeries.length > 1) {
+      const d = groupSeries.map((p, i) => `${i ? "L" : "M"}${xOf(p.date).toFixed(1)},${yOf(p.value).toFixed(1)}`).join("");
+      const q = groupSeries.at(-1);
+      parts.push(`<g class="ch-group"><path d="${d}"/><text x="${right - 4}" y="${Math.max(top + 10, yOf(q.value) - 5).toFixed(1)}" text-anchor="end">Gatans median, nya mätare</text><title>Median per dag över ${meter.newGroup.n} nya mätare på gatan</title></g>`);
+    }
     // Troliga lagningar: lodrät markering vid dagen nivån föll tillbaka.
     for (const e of meter.repairs?.events || []) {
       if (e.likelySystem || !(e.to >= start && e.to <= end)) continue;
