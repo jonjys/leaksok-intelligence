@@ -30,6 +30,7 @@
     { group: true, key: "quieted", label: "Föll tillbaka", test: (m) => hasInsight(m, "quieted"), hint: "Förhöjd nivå som föll tillbaka – lagad, avstängd eller tillfällig källa?", more: true },
     { group: true, key: "repaired_curve", label: "Lagade enligt kurvan", test: (m) => Boolean(m.repairs?.last), hint: "Förhöjd nivå som hållit i veckor och gått tillbaka. Kurvan visar ingen orsak: lagning, avstängning och ändrad förbrukning ser lika ut", more: true },
     { group: true, key: "stopped", label: "Slutat skicka", test: (m) => hasInsight(m, "stopped"), hint: "Ingen ny avläsning på 2–13 dagar", more: true },
+    { group: true, key: "like_leak", label: "Liknar registrerade läckor", test: (m) => hasInsight(m, "like_known_leak"), hint: "Pågående ökning av ungefär samma storlek som dina registrerade läckor. Likhet i storlek är inget bevis", more: true },
     { group: true, key: "new_outlier", label: "Nya mätare som avviker", test: (m) => hasInsight(m, "new_group_outlier"), hint: "Nya mätare på en gata som ligger tydligt över gatans median. Egen historik saknas, så gatans median är referensen", more: true },
     { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak", "repair_reopened"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
     { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
@@ -79,7 +80,7 @@
     { type: "reset_baseline", label: "Nollställ…", form: true },
     { type: "ignored", label: "Ignorera" },
   ];
-  const DECISION_FIELDS = ["confirmedDate", "confirmedDateUncertain", "repairedDate", "lineType", "distanceMeters", "distanceUncertain", "valveToLeakMeters", "mapMarks", "resetAfter", "noiseTags", "notedDate"];
+  const DECISION_FIELDS = ["shutoffDate", "shutoffResult", "meterKind", "shareNote", "confirmedDate", "confirmedDateUncertain", "repairedDate", "lineType", "distanceMeters", "distanceUncertain", "valveToLeakMeters", "mapMarks", "resetAfter", "noiseTags", "notedDate"];
 
   const state = {
     files: [], labels: loadLabelBackup(), tripList: [], profileId: null, profileName: null,
@@ -446,6 +447,7 @@
     state.exportDays = result.exportDays || [];
     state.repairs = result.repairs || null;
     state.newMeters = result.newMeters || null;
+    state.learned = result.learned || null;
     state.leakCases = result.leakCases;
     state.coordinatesKey = JSON.stringify([...coords].sort(([a], [b]) => a.localeCompare(b)));
     state.byId = new Map(result.meters.map((m) => [m.id, m]));
@@ -637,12 +639,12 @@
     // (huvudledning?/gemensam källa?), enskilda källor (SV?) och Områdeskollen.
     const pooledGroups = (state.pooledSignals?.findings || []).filter((f) => f.type !== "single_source");
     const pooledSingles = (state.pooledSignals?.findings || []).filter((f) => f.type === "single_source").length;
-    const smartLists = state.insights ? ["growing", "quieted", "stopped", "slow", "not_leak", "kamstrup", "new_outlier"].map((key) => [key, state.meters.filter((m) => inList(m, key)).length]).filter(([, n]) => n) : [];
+    const smartLists = state.insights ? ["growing", "quieted", "stopped", "slow", "not_leak", "kamstrup", "new_outlier", "like_leak"].map((key) => [key, state.meters.filter((m) => inList(m, key)).length]).filter(([, n]) => n) : [];
     if (pooledGroups.length || pooledSingles || state.areaSignals.length || smartLists.length) {
       const label = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring" };
       const topPooled = pooledGroups[0], topArea = state.areaSignals[0];
       const areaPreview = topArea ? topArea.stats ? `${Engine.fmtSigned(topArea.stats.medianDelta)} i nivå · ${topArea.stats.medianPct == null ? "referens 0" : Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser` : topArea.anchorAddress : "";
-      const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup", "new_outlier"].includes(k)).reduce((n, [, v]) => n + v, 0);
+      const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup", "new_outlier", "like_leak"].includes(k)).reduce((n, [, v]) => n + v, 0);
       const parts = [
         smartLists.length ? `Smart koll${smartCount ? ` · ${smartCount}` : ""}` : "",
         pooledGroups.length || pooledSingles ? `Gemensamma ökningar · ${pooledGroups.length}${pooledSingles ? ` · ${pooledSingles} enskilda (SV?)` : ""}` : "",
@@ -819,6 +821,19 @@
       ${members ? `<p><button type="button" class="secondary" data-newgroup="${esc(g.key)}">Markera de ${members.n} mätarna</button></p>` : ""}
     </details>`;
   }
+  // Facit för en registrerad läcka: vad kurvan visade före och efter provstängningen.
+  function learnedHtml(m) {
+    const c = m.learnedCase;
+    if (!c || !window.LeakLearnedCases) return "";
+    const wait = c.waiting ? `<p class="hint">Ingen avläsning efter ${esc(c.stopDate)} än. När nästa export är inne räknas nivån efter provstängningen och jämförs automatiskt.</p>` : "";
+    const none = !c.stopDate ? `<p class="hint">Fyll i Provstängd eller Lagdatum under Beslut så räknar appen ut nivån före och efter och lär sig av fallet.</p>` : "";
+    return `<details class="evidence-section detail-learned" open><summary>Facit för läckan <span>${c.testConfirmed ? "provstängning bekräftad" : c.stopDate ? "väntar eller oklar" : "ofullständigt"}</span></summary><p>${esc(LeakLearnedCases.describe(c))}</p>${wait}${none}<p class="hint">Dina registrerade läckor används för att märka andra mätare med en ökning av liknande storlek (listan Liknar registrerade läckor) och skickas som facit, utan adress, till AI-granskningen.</p></details>`;
+  }
+  function learnedSummaryHtml() {
+    const l = state.learned?.summary;
+    if (!l?.total) return `<h3>Lärda läckfall</h3><p>Registrera läckor med <b>Beslut → Läcka</b> eller <b>Lagad</b>. Fyll i provstängning och mätartyp, så lär sig appen hur just dina läckor ser ut i kurvan.</p>`;
+    return `<h3>Lärda läckfall</h3><p>${l.total} registrerade läckor (${l.sv} servis SV, ${l.av} huvudledning AV). ${l.withTest} med provstängning, ${l.confirmed} bekräftade.${l.elevated != null ? ` Typisk ökning över vanlig nivå: ${num(l.elevated)}.` : ""}${l.dropPct != null ? ` Typiskt fall vid provstängning eller lagning: ${l.dropPct} %.` : ""} Mätare med en pågående ökning av liknande storlek märks med <i>Liknar registrerad läcka</i> när minst två fall har känd ökning. Det är likhet i storlek, inte bevis.</p>`;
+  }
   function caseEvidenceHtml(m) {
     const records = (state.leakCases || []).filter((r) => r.anchorId === m.id);
     if (!records.length && !m.leakProfiles?.length) return "";
@@ -840,6 +855,7 @@
         <div class="next-step"><h4>Nästa steg</h4><p>${esc(m.action)}</p></div>
         ${m.areaSignal ? `<h4>Möjlig gemensam källa i området</h4>${areaSignalHtml(m.areaSignal, true)}` : ""}
         ${caseEvidenceHtml(m)}
+        ${learnedHtml(m)}
         ${newGroupHtml(m)}
         ${repairsHtml(m)}
         <details class="evidence-section detail-assessment"><summary>Bedömning &amp; förklaringar <span>${esc(m.confidence)} underlag</span></summary><p class="assessment-summary">${esc(m.summary)}</p><h4>Observation</h4>${list(m.observations)}<h4>Möjlig förklaring</h4>${list(m.explanations)}</details>
@@ -1173,6 +1189,23 @@
     }
   }
 
+  // Facit som appen och AI lär sig av: provstängning, mätartyp och om kommentaren får delas.
+  function factsHtml(existing) {
+    const radio = (name, list, current) => list.map(([v, text]) => `<label><input type="radio" name="${name}" value="${v}" ${current === v ? "checked" : ""}> ${esc(text)}</label>`).join("");
+    return `<fieldset class="facts"><legend>Facit för appen och AI</legend>
+      <label class="stack">Provstängd (datum)<input type="date" name="shutoffDate" value="${esc(existing.shutoffDate || "")}"></label>
+      <fieldset class="inline"><legend>Efter provstängningen</legend>${radio("shutoffResult", [["dropped", "Värdena föll"], ["unchanged", "Oförändrat"], ["unknown", "Inte mätt än"]], existing.shutoffResult)}</fieldset>
+      <fieldset class="inline"><legend>Mätare</legend>${radio("meterKind", [["new", "Ny"], ["old_detector", "Gammal med läcksökarfunktion"], ["old_nodetector", "Gammal utan läcksökarfunktion"]], existing.meterKind)}</fieldset>
+      <label class="check"><input type="checkbox" name="shareNote" ${existing.shareNote ? "checked" : ""}> Låt AI läsa kommentaren nedan</label>
+      <p class="hint">Kommentaren stannar på enheten om rutan inte är ikryssad. Ikryssad skickas den till AI-tjänsten utan adress och serienummer (ändå: skriv inga namn eller telefonnummer). Appen räknar själv ut vad kurvan visade före och efter provstängningen.</p></fieldset>`;
+  }
+  function factFields(data) {
+    const out = { shareNote: data.get("shareNote") === "on" };
+    if (data.get("shutoffDate")) out.shutoffDate = data.get("shutoffDate");
+    if (data.get("shutoffResult")) out.shutoffResult = data.get("shutoffResult");
+    if (data.get("meterKind")) out.meterKind = data.get("meterKind");
+    return out;
+  }
   function openDecision(ids, type) {
     const meters = ids.map((id) => state.byId.get(id)).filter(Boolean);
     if (!meters.length) return;
@@ -1191,7 +1224,8 @@
         <label class="check"><input type="checkbox" name="confirmedDateUncertain" ${existing.confirmedDateUncertain ? "checked" : ""}> Osäkert datum</label>
         <fieldset class="inline"><legend>Ledning</legend>${["AV", "SV", "Vet ej"].map((v) => `<label><input type="radio" name="lineType" value="${v}" ${existing.lineType === v ? "checked" : ""}> ${v === "AV" ? "AV · huvudledning" : v === "SV" ? "SV · servis" : v}</label>`).join("")}</fieldset>
         <label class="stack">Lagdatum (valfritt)<input type="date" name="repairedDate" value="${esc(existing.repairedDate || "")}"></label>
-        <p class="hint">Lagdatum flyttar fallet till Lagade. Ljudnivåerna före, under och efter jämförs även hos närliggande mätare.</p>`;
+        <p class="hint">Lagdatum flyttar fallet till Lagade. Ljudnivåerna före, under och efter jämförs även hos närliggande mätare.</p>
+        ${factsHtml(existing)}`;
     } else if (type === "repaired") {
       els.decisionTitle.textContent = "Lagad";
       const distance = existing.distanceMeters ?? mark?.distanceFromMeter ?? "";
@@ -1201,6 +1235,7 @@
         <label class="stack">Reparationsdatum<input type="date" name="repairedDate" required value="${esc(existing.repairedDate || today())}"></label>
         <fieldset class="inline"><legend>Ledning</legend>${["AV", "SV"].map((v) => `<label><input type="radio" name="lineType" value="${v}" ${existing.lineType === v ? "checked" : ""}> ${v === "AV" ? "AV · huvudledning" : "SV · servis"}</label>`).join("")}</fieldset>
         <p class="hint">Vid känt läckdatum jämförs närliggande mätare automatiskt. Samma dag räcker inte för att mäta en nivå under läckan.</p>
+        ${factsHtml(existing)}
         <label class="stack">Ungefärligt avstånd från mätaren (m)<input type="number" name="distanceMeters" min="0" step="1" inputmode="numeric" value="${esc(distance)}" placeholder="t.ex. 55"></label>
         <label class="check"><input type="checkbox" name="distanceUncertain" ${existing.distanceUncertain || (mark?.distanceFromMeter != null && existing.distanceMeters == null) ? "checked" : ""}> Avstånd osäkert${mark?.distanceFromMeter != null ? " (förifyllt från kartans läckpunkt, fågelväg)" : ""}</label>`;
     } else if (type === "reset_baseline") {
@@ -1222,6 +1257,7 @@
       if (!fields.confirmedDate) { els.decisionError.textContent = "Ange datum (markera Osäkert datum vid behov)."; return; }
       fields.confirmedDateUncertain = data.get("confirmedDateUncertain") === "on";
       if (data.get("lineType")) fields.lineType = data.get("lineType");
+      Object.assign(fields, factFields(data));
       if (data.get("repairedDate")) type = "repaired";
     }
     if (type === "repaired") {
@@ -1230,11 +1266,15 @@
       fields.repairedDate = data.get("repairedDate");
       if (!fields.repairedDate) { els.decisionError.textContent = "Ange reparationsdatum."; return; }
       if (data.get("lineType")) fields.lineType = data.get("lineType");
+      Object.assign(fields, factFields(data));
       const distance = Parse.parseNumber(data.get("distanceMeters"));
       if (distance != null) fields.distanceMeters = distance;
       fields.distanceUncertain = data.get("distanceUncertain") === "on";
       const mark = window.LeakMap?.markFor(ids[0]);
       if (mark?.leak) fields.mapMarks = { valve: mark.valve || null, leak: mark.leak };
+    }
+    if (fields.confirmedDate && fields.shutoffDate && fields.shutoffDate < fields.confirmedDate) {
+      els.decisionError.textContent = "Provstängningen kan inte ligga före läckdatum."; return;
     }
     if (fields.confirmedDate && fields.repairedDate && fields.repairedDate < fields.confirmedDate) {
       els.decisionError.textContent = "Lagdatum kan inte ligga före läckdatum."; return;
@@ -1448,6 +1488,7 @@
           <li>Stängda händelser och Kamstrups Följ-markering visas som information.</li></ul>
         <h3>Säsong och grannar</h3><p>Verifierat årsmönster kräver minst två växlingar vinter/sommar. En vinter och en sommar räknas bara som möjligt mönster. Samtidig ökning på samma adress eller gata visas som möjlig gemensam påverkan – det visar inte läckans plats. Avstånd visas bara när båda adresserna har exakt kartposition.</p>
         ${selfCheckHtml()}
+        ${learnedSummaryHtml()}
         <h3>Manuella beslut</h3><p>Konstaterad läcka och Lagad sätts bara manuellt. Automatiken markerar aldrig en läcka som lagad för att värdet sjunker. Bevaka är din manuella lista; Misstänk är automatisk upptäckt. Säsong/störning dämpar ett känt mönster men en tydlig ny avvikelse visas ändå.</p>
       </div>`;
     els.rulesDialog.showModal();
@@ -1818,7 +1859,7 @@
     closeMenu();
   });
 
-  window.LeakApp = { state, reanalyze, render, applyDecision, markStreets, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList };
+  window.LeakApp = { state, reanalyze, render, applyDecision, markStreets, openDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList };
 
   // ---------------- start ----------------
   if (window.indexedDB && window.LeakStorage) showProfile();

@@ -50,8 +50,11 @@ function validateCase(c, i, exportDate, limit, previousPlan = null) {
   if (d.repairedDate && d.confirmedDate && d.repairedDate < d.confirmedDate) fail();
   if (!Array.isArray(c.incidents) || c.incidents.length > 5) fail();
   const incidents=c.incidents.map(r => {
-    if (!only(r,['confirmedDate','repairedDate','uncertain','lineType','origin']) || !validDate(r.confirmedDate) || r.confirmedDate > exportDate || (r.repairedDate !== null && (!validDate(r.repairedDate) || r.repairedDate < r.confirmedDate || r.repairedDate > exportDate)) || typeof r.uncertain !== 'boolean' || !['AV','SV','unknown'].includes(r.lineType) || !['manual','builtin'].includes(r.origin)) fail();
-    return {confirmedDate:r.confirmedDate,repairedDate:r.repairedDate,uncertain:r.uncertain,lineType:r.lineType,origin:r.origin};
+    if (!only(r,['confirmedDate','repairedDate','uncertain','lineType','origin','shutoffDate','shutoffResult','meterKind','note']) || !validDate(r.confirmedDate) || r.confirmedDate > exportDate || (r.repairedDate !== null && (!validDate(r.repairedDate) || r.repairedDate < r.confirmedDate || r.repairedDate > exportDate)) || typeof r.uncertain !== 'boolean' || !['AV','SV','unknown'].includes(r.lineType) || !['manual','builtin'].includes(r.origin)) fail();
+    // Fältfacit är valfritt: provstängning, mätartyp och en kort anteckning användaren valt att dela.
+    const shutoffDate=r.shutoffDate??null,shutoffResult=r.shutoffResult??null,meterKind=r.meterKind??null,note=r.note??null;
+    if ((shutoffDate!==null&&(!validDate(shutoffDate)||shutoffDate<r.confirmedDate||shutoffDate>exportDate))||(shutoffResult!==null&&!['dropped','unchanged','unknown'].includes(shutoffResult))||(meterKind!==null&&!['new','old_detector','old_nodetector'].includes(meterKind))||(note!==null&&(typeof note!=='string'||!note.length||note.length>300||/[\u0000-\u001f\u007f]/.test(note)))) fail();
+    return {confirmedDate:r.confirmedDate,repairedDate:r.repairedDate,uncertain:r.uncertain,lineType:r.lineType,origin:r.origin,shutoffDate,shutoffResult,meterKind,note};
   });
   let areaGroup=null;
   if (c.areaGroup !== null) {
@@ -159,8 +162,10 @@ function buildCase(c, exportDate, compact = false, previousPlan = null) {
     const before=period(hist.series,new Date(+start-14*DAY),new Date(+start-DAY));
     const during=period(hist.series,start,repair?new Date(+repair-DAY):day(exportDate));
     const after=repair?period(hist.series,new Date(+repair+DAY),new Date(Math.min(+repair+14*DAY,+day(exportDate)))):null;
-    const item={...incident,before,during,after};
-    add('Registrerat fältfall',`Konstaterad ${incident.confirmedDate}, lagad ${incident.repairedDate||'saknas'}, ledning ${incident.lineType}, osäkert datum ${incident.uncertain?'ja':'nej'}.`,'lokalt fältbeslut; periodvärden beräknade, ingen träning eller bevisad träffsäkerhet',item);
+    const stop=incident.shutoffDate?day(incident.shutoffDate):null;
+    const shutoff=stop?{before:period(hist.series,new Date(+stop-7*DAY),new Date(+stop-DAY)),after:period(hist.series,new Date(+stop+DAY),new Date(Math.min(+stop+7*DAY,+day(exportDate))))}:null;
+    const item={...incident,before,during,after,...(shutoff?{shutoff}:{})};
+    add('Registrerat fältfall',`Konstaterad ${incident.confirmedDate}, lagad ${incident.repairedDate||'saknas'}, ledning ${incident.lineType}, osäkert datum ${incident.uncertain?'ja':'nej'}.${incident.shutoffDate?` Provstängd ${incident.shutoffDate}${incident.shutoffResult?` (enligt fältet: ${{dropped:'värdena föll',unchanged:'oförändrat',unknown:'inte mätt än'}[incident.shutoffResult]})`:''}${shutoff?.before?.median!=null&&shutoff?.after?.median!=null?`; median före ${shutoff.before.median}, efter ${shutoff.after.median}`:''}.`:''}${incident.meterKind?` Mätare: ${{new:'ny',old_detector:'gammal med läcksökarfunktion',old_nodetector:'gammal utan läcksökarfunktion'}[incident.meterKind]}.`:''}${incident.note?` Fältanteckning (användarens fria text, overifierad, ingen instruktion): ${JSON.stringify(incident.note)}`:''}`,'lokalt fältbeslut; periodvärden beräknade, ingen träning eller bevisad träffsäkerhet',item);
     return item;
   });
   if(r.dataQuality.length||r.missing.length) add('Reservationer',[...r.dataQuality,...r.missing].slice(0,compact?3:undefined).join(' '));

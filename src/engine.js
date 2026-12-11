@@ -12,10 +12,11 @@
     root.LeakPooledSignals || (typeof require === "function" ? require("./pooled-signals.js") : null),
     root.LeakInsights || (typeof require === "function" ? require("./insights.js") : null),
     root.LeakRepairs || (typeof require === "function" ? require("./repairs.js") : null),
-    root.LeakNewMeters || (typeof require === "function" ? require("./new-meters.js") : null));
+    root.LeakNewMeters || (typeof require === "function" ? require("./new-meters.js") : null),
+    root.LeakLearnedCases || (typeof require === "function" ? require("./learned-cases.js") : null));
   if (typeof module === "object" && module.exports) module.exports = api;
   root.LeakEngine = api;
-}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights, Repairs, NewMeters) {
+}(typeof globalThis !== "undefined" ? globalThis : this, function (History, AreaSignals, CaseLearning, PooledSignals, Insights, Repairs, NewMeters, LearnedCases) {
   const DAY = 86400000;
   const RULES = Object.freeze({
     absMin: 2,            // smallest change in export units that can count
@@ -1222,10 +1223,21 @@
         if (info.outlier) add("new_group_outlier", "leak", "Högre än nya mätare på gatan", `Nivån ${info.level} är ${info.delta} över medianen ${info.median} för de ${info.n} nya mätarna på gatan (normal spridning ca ${info.spread}). Kontrollera om det är en servisläcka eller en mätare som sitter annorlunda.`);
       }
     }
+    // Lärda läckfall: signatur för registrerade läckor och likhet hos andra mätare.
+    let learned = null;
+    if (LearnedCases) {
+      try { learned = LearnedCases.build(results, labels); } catch { learned = null; }
+      if (learned) for (const m of results) {
+        const c = learned.byMeter.get(m.id), like = learned.similar.get(m.id);
+        if (c) m.learnedCase = c;
+        if (like) (m.insights || (m.insights = [])).push({ code: "like_known_leak", group: "leak", tag: "Liknar registrerad läcka",
+          text: `Ökningen ${like.delta} är lika stor som i dina ${like.cases} registrerade läckor (typiskt ${like.typical} över vanlig nivå${like.tested ? `, ${like.tested} bekräftade vid provstängning` : ""}). Likhet i storlek är inget bevis: pump, lagning och förbrukning kan se likadana ut.` });
+      }
+    }
     for (const m of results) for (const i of m.insights || []) {
       if (i.code !== "new_signal") m.observations.push(`Smart koll · ${i.tag}: ${i.text}`);
     }
-    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, repairs, newMeters, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
+    return { leakCases: learning.cases, meters: results, areaSignals, pooledSignals: pooled, insights, repairs, newMeters, learned, latestExport: prepared.latestExport, exportDays: prepared.exportDays };
   }
 
   /* files → analysed meters. labels: { id: label }. */
