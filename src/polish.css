@@ -76,3 +76,22 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: auto; }
 }
+
+/* Helsida för stora läsvyer: AI-granskningen, Om analysen och arbetslistan. En rullning, fast rubrikrad. */
+#aiDialog[open], #rulesDialog[open], #worklistDialog[open] {
+  position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; border-radius: 0; box-shadow: none;
+  box-sizing: border-box; padding: 0 max(14px, calc((100vw - 980px) / 2)) 48px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #becbe0 transparent;
+}
+#aiDialog[open] > .dialog-head, #rulesDialog[open] > .dialog-head, #worklistDialog[open] > .dialog-head {
+  position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * max(14px, (100vw - 980px) / 2)) 12px; padding: 12px max(14px, calc((100vw - 980px) / 2));
+  background: #fff; border-bottom: 1px solid #e0e7ee;
+}
+#aiDialog[open] .ai-data pre { max-height: none; }
+#aiDialog[open] .ai-data-table { max-height: none; overflow-x: auto; overscroll-behavior: auto; }
+#aiDialog[open] #aiResult { gap: 10px; }
+#aiDialog[open] .ai-case.ai-case-compact { padding: 14px 16px; }
+@media (max-width: 760px) {
+  #aiDialog[open], #rulesDialog[open], #worklistDialog[open] { padding: 0 12px 40px; }
+  #aiDialog[open] > .dialog-head, #rulesDialog[open] > .dialog-head, #worklistDialog[open] > .dialog-head { margin: 0 -12px 10px; padding: 10px 12px; }
+}

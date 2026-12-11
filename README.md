@@ -126,6 +126,20 @@ Hade appen sett läckorna du registrerat i förväg? Varje registrerad läcka (K
 
 Panelen med Smart koll, gemensamma ökningar, enskilda källor (SV?) och Områdeskollen täcker hela fönstret när den öppnas på dator: en rullning, fast rubrikrad med **Stäng**, hoppmeny mellan avsnitten, och sidan bakom står still. Esc, rubrikraden eller ett val (lista, mätare, karta) stänger den. Alla gemensamma grupper visas, och enskilda källor är egna kort. På telefon är panelen kvar som utfällbar ruta.
 
+## Lär appen dina läckor (src/learned-cases.js)
+
+**Beslut → Läcka** och **Lagad** har ett avsnitt **Facit för appen och AI**: provstängd (datum), vad som hände efter provstängningen (värdena föll, oförändrat, inte mätt än), mätartyp (ny, gammal med eller utan läcksökarfunktion) och en kryssruta för att låta AI läsa kommentaren.
+
+- **Appen räknar själv** nivån sju dagar före och efter provstängningen eller lagningen, hur mycket läckan låg över mätarens vanliga nivå och om provstängningen bekräftade läckan (enligt dig, eller om kurvan föll minst 35 %). Står provstängningen som igår väntar den på nästa export och räknar då.
+- **Liknar registrerad läcka:** med minst två registrerade fall med känd ökning märks andra mätare vars pågående ökning är ungefär lika stor (hälften till dubbelt). Egen lista under **Fler listor**. Det är likhet i storlek, inte bevis.
+- **Om analysen → Lärda läckfall** summerar fallen.
+- **AI-granskningen** får facit för varje registrerat fall (provstängningsdatum, resultat, mätartyp, nivå före och efter provstängningen), utan adress och serienummer. **Kommentaren stannar på enheten** om du inte kryssat i att AI får läsa den; då skickas den (högst 300 tecken) efter att adressen, gatunamnet, serienumret, e-postadresser och telefonnummer tagits bort, och märks som overifierad användartext. Skriv ändå inga namn.
+- Fungerar bara för mätare som finns i exporterna: en adress utan mätare med läcksökarfunktion har ingen kurva att lära av.
+
+## Helsida för stora vyer
+
+AI-granskningen, Om analysen och arbetslistan öppnas som helsidor med en rullning och en fast rubrikrad med Stäng (dator och telefon). Tidigare låg de i en smal ruta med egna rullningslister.
+
 ## Excel-arbetslista (src/field-export.js, src/xlsx-writer.js)
 
 **Arbetslista** finns också som egen lista i vänstermenyn (i mobilen i listväljaren), och **Visa på karta** i arbetslistans dialog öppnar den direkt. Listan och kartan visar då bara mätarna du lagt i arbetslistan, även sådana i dolda grupper som Efter mätare eller Säsong. Tar du bort en mätare ur arbetslistan försvinner den från kartan direkt, även om den var markerad: markeringen släpps. En kommentar visas direkt i de andra öppna kommentarsfälten för samma mätare (utfälld rad, Stor graf och arbetslistan), så en senare ändring där skriver inte över den.

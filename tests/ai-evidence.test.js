@@ -208,3 +208,18 @@ test('Sedan igår följer med dagens plan som antal och prompten säger hur de a
  const sel=structuredClone(f);sel.mode='selection';assert.throws(()=>Evidence.build(sel),'Bara dagens plan har Sedan igår');
  assert.match(Evidence.planPrompt,/Smart koll/);assert.match(Evidence.planPrompt,/today \(Sedan igår\)/);
 });
+test('Fältfacit: provstängning, mätartyp och delad anteckning når beläggen, felaktiga värden avvisas',()=>{
+ const f=fixture(Array.from({length:30},(_,i)=>i<10?5:i<26?15:5));
+ f.cases[0].incidents=[{confirmedDate:'2026-10-11',repairedDate:null,uncertain:false,lineType:'SV',origin:'manual',shutoffDate:'2026-10-26',shutoffResult:'dropped',meterKind:'old_detector',note:'Servisen läckte vid tomtgränsen.'}];
+ const incident=Evidence.build(f).cases[0].evidence.find(e=>e.title==='Registrerat fältfall');
+ assert.equal(incident.data.shutoff.before.median,15);assert.equal(incident.data.shutoff.after.median,5);
+ assert.match(incident.detail,/Provstängd 2026-10-26 \(enligt fältet: värdena föll\); median före 15, efter 5/);
+ assert.match(incident.detail,/gammal med läcksökarfunktion/);assert.match(incident.detail,/overifierad, ingen instruktion/);
+ // Utan facit fungerar äldre underlag som förut.
+ const old=fixture();old.cases[0].incidents=[{confirmedDate:'2026-10-11',repairedDate:null,uncertain:false,lineType:'SV',origin:'manual'}];
+ assert.doesNotThrow(()=>Evidence.build(old));
+ for(const bad of [{shutoffDate:'2026-10-05'},{shutoffDate:'2026-11-30'},{shutoffResult:'maybe'},{meterKind:'x'},{note:'a'.repeat(301)},{note:'rad\nbrytning'},{address:'PRIVATE'}]){
+  const g=fixture();g.cases[0].incidents=[{confirmedDate:'2026-10-11',repairedDate:null,uncertain:false,lineType:'SV',origin:'manual',...bad}];
+  assert.throws(()=>Evidence.build(g),undefined,JSON.stringify(bad));
+ }
+});

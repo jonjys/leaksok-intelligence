@@ -15,6 +15,17 @@
       return Object.values(c).some(Boolean)?{context:c}:{};};
     const record=(r, fallback='manual')=>({confirmedDate:knownDate(r.confirmedDate),repairedDate:knownDate(r.repairedDate),
       uncertain:!!r.confirmedDateUncertain,lineType:['AV','SV'].includes(r.lineType)?r.lineType:'unknown',origin:r.source==='inbyggt facit'?'builtin':fallback});
+    // Facit från fältet: provstängning, mätartyp och (bara om du kryssat i det) kommentaren, utan adress och serienummer.
+    const FACTS={shutoffResult:['dropped','unchanged','unknown'],meterKind:['new','old_detector','old_nodetector']};
+    const scrub=(text,m)=>{let t=String(text||'');
+      // Hela adressen, gatan med husnummer och gatunamnet ensamt, utan hänsyn till gemener/versaler.
+      const addr=String(m?.address||'').replace(/\b\d{3}\s?\d{2}\b.*$/,'').trim(),street=(addr.match(/^(.+?)\s+\d+/)||[])[1]||'',withNumber=(addr.match(/^(.+?\s+\d+\s*[A-Za-z]?)(?![\wÅÄÖåäö])/)||[])[1]||'';
+      const esc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      for(const secret of [m?.address,addr,withNumber,street,m?.serial,m?.id].filter(x=>x&&String(x).trim().length>=3).sort((a,b)=>String(b).length-String(a).length))t=t.replace(new RegExp(esc(String(secret).trim()),'gi'),'[adress]');
+      t=t.replace(/\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b/g,'[e-post]').replace(/\+?\d[\d\s-]{6,}\d/g,'[nummer]').replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim();
+      return t.slice(0,300)||null;};
+    const facts=(r,m,withNote)=>({shutoffDate:knownDate(r.shutoffDate),shutoffResult:FACTS.shutoffResult.includes(r.shutoffResult)?r.shutoffResult:null,
+      meterKind:FACTS.meterKind.includes(r.meterKind)?r.meterKind:null,note:withNote&&r.shareNote&&(m.label?.comment||'')?scrub(m.label.comment,m):null});
     const cases=meters.map((m,i)=>{
       const series=context.histories?.get(m.id)?.series || m.series;
       const l=m.label || {},r=record(l),g=m.areaSignal;
@@ -22,7 +33,7 @@
       // Gemensam ökning från appens samlade analys: typ, roll och skala, inga adresser.
       const ps=m.pooledSignal,num=v=>Number.isFinite(v)?Math.round(v*10)/10:null;
       if(ps&&!pooledKeys.has(ps.id))pooledKeys.set(ps.id,`p${pooledKeys.size+1}`);
-      const incidents=[...(Array.isArray(l.leakCases)?l.leakCases:[]),...(['leak','repaired'].includes(l.type)?[l]:[])].map(r=>record(r)).filter(r=>r.confirmedDate&&(!r.repairedDate||r.repairedDate>=r.confirmedDate)).slice(-5);
+      const incidents=[...(Array.isArray(l.leakCases)?l.leakCases:[]),...(['leak','repaired'].includes(l.type)?[l]:[])].map(r=>({...record(r),...facts(r,m,r===l)})).filter(r=>r.confirmedDate&&(!r.repairedDate||r.repairedDate>=r.confirmedDate)).slice(-5);
       const quality=m.history;
       return {caseId:`m${i+1}`,readings:series.slice(-1460).map(p=>({date:date(p.date),value:p.value})),totalReadingDays:series.length,
         codes:Object.fromEntries(['leak','burst','dry','reverse','tamper','noConsumption','afterMeterText','acousticLeak','acousticOther','acousticUndetermined','follow'].map(k=>[k,!!m.codes[k]])),

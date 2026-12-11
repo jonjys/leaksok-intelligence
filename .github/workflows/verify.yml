@@ -55,6 +55,7 @@ jobs:
       - run: node tests/repairs-browser.cjs
       - run: node tests/new-meters-browser.cjs
       - run: node tests/smart-page-browser.cjs
+      - run: node tests/learn-case-browser.cjs
       - run: node tests/polish-browser.cjs
       - run: node tests/field-phone-browser.cjs
       - run: node tests/field-ai-browser.cjs
