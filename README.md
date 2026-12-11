@@ -118,6 +118,14 @@ Nya mätare saknar egen historik, så de jämförs med de andra nya mätarna på
 - **Automatiskt:** tre eller fler mätare på samma gata vars historik börjar inom en vecka från varandra, minst en vecka efter att appen började se exporterna och inom 60 dagar. Det kräver minst två veckors historik i appen, annars går det inte att veta vad som är nytt. Appen kan inte se skillnad på en ny mätare och en mätare som bara saknats i exporterna, så kontrollera förslaget.
 - DRY-mätare och mätare utan avläsning de senaste tre dagarna räknas inte med.
 
+## Din träffsäkerhet (src/self-check.js)
+
+Hade appen sett läckorna du registrerat i förväg? Varje registrerad läcka (Konstaterad läcka eller Lagad, även tidigare fall på samma mätare) spelas upp dag för dag fram till läckdatumet med samma regler som i dag, utan Kamstrups koder och rang. **Sedd** = Misstänk eller Åk ut någon gång de 60 dagarna före datumet. Resultatet visas i **Om analysen → Din träffsäkerhet** (med missade fall) och som en rad i översikten när minst tre läckor är registrerade. Fall med färre än fem exportdagar före datumet går inte att pröva och räknas inte. Det räknas i bakgrunden på enheten, ett fall i taget, och ändrar ingenting. Siffran gäller dina registrerade fall, inte hur det går framöver.
+
+## Smart koll som helsida (dator)
+
+Panelen med Smart koll, gemensamma ökningar, enskilda källor (SV?) och Områdeskollen täcker hela fönstret när den öppnas på dator: en rullning, fast rubrikrad med **Stäng**, hoppmeny mellan avsnitten, och sidan bakom står still. Esc, rubrikraden eller ett val (lista, mätare, karta) stänger den. Alla gemensamma grupper visas, och enskilda källor är egna kort. På telefon är panelen kvar som utfällbar ruta.
+
 ## Excel-arbetslista (src/field-export.js, src/xlsx-writer.js)
 
 **Arbetslista** finns också som egen lista i vänstermenyn (i mobilen i listväljaren), och **Visa på karta** i arbetslistans dialog öppnar den direkt. Listan och kartan visar då bara mätarna du lagt i arbetslistan, även sådana i dolda grupper som Efter mätare eller Säsong. Tar du bort en mätare ur arbetslistan försvinner den från kartan direkt, även om den var markerad: markeringen släpps. En kommentar visas direkt i de andra öppna kommentarsfälten för samma mätare (utfälld rad, Stor graf och arbetslistan), så en senare ändring där skriver inte över den.
