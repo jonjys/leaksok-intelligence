@@ -29,6 +29,8 @@
     { key: "excelP", label: "Mot snitt (P)" },
     { key: "change", label: "Förändring %" },
     { key: "value", label: "Brusvärde" },
+    { key: "neighbors", label: "Flera adresser" },
+    { key: "kamstrup", label: "Kamstrups rang" },
     { key: "address", label: "Adress" },
   ];
   const sortHelp = {
@@ -85,11 +87,42 @@
       return direction * (difference || tie) || (numeric(b.sortRank) ?? 0) - (numeric(a.sortRank) ?? 0) || addressOrder(a, b);
     };
   }
+  // Match a whole street or house before falling back to free text. Each
+  // pasted term gets its own choice, so exact matches don't mask other terms.
+  const searchKey = value => String(value ?? "").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  function searchIndex(meters, parseAddress) {
+    const exact = new Map(), rows = [];
+    for (const m of meters) {
+      const parsed = parseAddress(m);
+      for (const value of [parsed?.road, parsed?.street, m.address, m.serial, m.id]) {
+        const key = searchKey(value);
+        if (!key) continue;
+        if (!exact.has(key)) exact.set(key, new Set());
+        exact.get(key).add(m);
+      }
+      rows.push([m, [m.address, m.serial, m.id, m.area].map(searchKey).join(" ")]);
+    }
+    return query => {
+      const terms = new Set(query.split(/[\n,;]+/).map(searchKey).filter(Boolean));
+      if (!terms.size) return meters;
+      const matches = new Set(), partial = [];
+      for (const term of terms) {
+        const hits = exact.get(term);
+        if (hits) for (const m of hits) matches.add(m);
+        else partial.push(term);
+      }
+      if (partial.length) for (const [m, text] of rows) {
+        if (partial.some(t => text.includes(t))) matches.add(m);
+      }
+      return [...matches];
+    };
+  }
   function mapRevision(meter) {
     return [meter.id, meter.address, meter.area, meter.category, meter.status,
       meter.latest?.value, meter.latest?.date?.getTime(), meter.series?.length,
       meter.series?.length ? Math.max(...meter.series.map((p) => p.value)) : null];
   }
-  return { statuses, comparator, mapRevision, ascendingSorts, sortHelp, sortOptions };
+  return { statuses, comparator, mapRevision, ascendingSorts, sortHelp, sortOptions, searchIndex };
 }));
 

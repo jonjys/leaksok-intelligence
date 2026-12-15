@@ -21,8 +21,9 @@
   body.field-mode[data-tab="today"] .workspace { display: none !important; }
   body.field-mode:not([data-tab="today"]) #brief,
   body.field-mode:not([data-tab="today"]) #today { display: none !important; }
-  /* Karta: kartan direkt under listväljaren. */
-  body.field-mode[data-tab="map"] .toolbar { display: none !important; }
+  /* Kartan delar sökfält med listan. Sortering finns i listläget. */
+  body.field-mode[data-tab="map"] .toolbar > :not(.meter-search) { display: none; }
+  body.field-mode[data-tab="map"] .toolbar { padding: 3px; }
   body.field-mode .import-line, body.field-mode #sourceLine { margin: 8px 4px; font-weight: 700; }
   body.field-mode .import-line #importStatus { font-size: 14px; }
   /* Hög karta bara utan vald mätare: med en vald mätare delar kartan

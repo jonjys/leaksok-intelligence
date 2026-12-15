@@ -24,6 +24,15 @@ test('area: 9 → 23 across three addresses creates a repeated area signal',()=>
   for(const m of r.meters)assert.equal(m.areaSignal.id,a.id);
 });
 
+test('area: a new shared rise after an old outage uses only the fresh reference', () => {
+  const files = filesFor(specs()).filter((_, i) => i === 0 || i >= 5);
+  const [signal] = Engine.analyzeAll(files).areaSignals;
+  assert.equal(signal.stage, 'repeated');
+  assert.equal(signal.stats.simultaneousDays, 2);
+  assert.ok(signal.members.every(m => m.beforeReadings === 5 && m.baseline === 9 && m.current === 23));
+  assert.equal(Engine.analyzeAll(files.filter((_, i) => i === 0 || i >= 5)).areaSignals.length, 0);
+});
+
 test('area: screenshot-like simultaneous rise on Broängsvägen warns with daily Excel snapshots', () => {
   // Approximate synthetic values reproduce the shape of the supplied screenshot,
   // not its original measurements or a confirmed leak.

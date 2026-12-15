@@ -31,14 +31,17 @@
     // Use at most one reading per calendar day; same-day exports add no evidence.
     const daily = new Map();
     for (const p of m.series) daily.set(day(p.date), p);
-    const series = [...daily.values()].sort((a, b) => a.date - b.date);
+    const ordered = [...daily.values()].sort((a, b) => a.date - b.date);
+    // Rebuild a reference after an outage, never across it. Old exports
+    // must not veto an otherwise complete run of recent observations.
+    let start = ordered.length - 1;
+    while (start > 0 && day(ordered[start].date) - day(ordered[start - 1].date) <= RULES.maxGapDays) start--;
+    const series = ordered.slice(Math.max(0, start));
     if (series.length < RULES.shortBaselineDays + 1) return null;
     const last = series.at(-1), cutoff = day(last.date) - RULES.recentDays;
     for (let i = Math.max(RULES.shortBaselineDays, series.length - 30); i < series.length; i++) {
       const at = series[i], before = series.slice(Math.max(0, i - 14), i), after = series.slice(i);
       if (day(at.date) < cutoff) continue;
-      const window = [...before, ...after];
-      if (window.some((p, k) => k && day(p.date) - day(window[k - 1].date) > RULES.maxGapDays)) continue;
       const base = median(before.map((p) => p.value));
       const spread = median(before.map((p) => Math.abs(p.value - base))) * 1.4826;
       // Estimate variation only before the change. Including the event in
