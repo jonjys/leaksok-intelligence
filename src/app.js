@@ -1803,7 +1803,9 @@
   });
   function refreshSearch(restore = true) {
     clearTimeout(focusTimer);
-    state.focusId = "";
+    // Keep an explicitly marked meter open when clearing the query.
+    // A new street, on the other hand, needs its own camera bounds.
+    if (state.search.trim() || !state.marked.has(state.focusId)) state.focusId = "";
     state.page = 1;
     state.fieldLane = null;
     if (restore && state.searchReturn) {
