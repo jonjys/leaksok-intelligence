@@ -86,7 +86,7 @@
     files: [], labels: loadLabelBackup(), tripList: [], profileId: null, profileName: null,
     areaSignals: [], coordinatesKey: "", reviewKey: "", prepared: null, cache: new Map(), meters: [], byId: new Map(), latestExport: null,
     list: "all", fieldLane: null, fieldLaneEffective: "ready", fieldCounts: { ready: 0, check: 0 },
-    search: "", sort: "suspicion", sortReverse: false, area: "all", excluded: new Set(DEFAULT_HIDDEN),
+    search: "", searchReturn: "", searchTotal: 0, sort: "suspicion", sortReverse: false, area: "all", excluded: new Set(DEFAULT_HIDDEN),
     page: 1, pageSize: 50, marked: new Set(), focusId: "", chartHidden: false, expanded: new Set(),
     view: readView(), importing: false, historyDirty: false, storageError: "", visible: [],
   };
@@ -533,14 +533,19 @@
     return LIST[key].test(m);
   }
 
+  let indexedMeters, searchMeters;
   function visibleRows() {
-    const terms = state.search.split(/[\n,;]+/).map(norm).filter(Boolean);
-    const scoped = state.meters.filter((m) => {
-      if (state.area !== "all" && districtOf(m) !== state.area) return false;
-      if (terms.length && !terms.some((t) => norm(`${m.address} ${m.serial} ${m.id} ${m.area}`).includes(t))) return false;
-      return true;
-    });
+    if (indexedMeters !== state.meters) {
+      searchMeters = MeterView.searchIndex(state.meters, LeakAddressIndex.parseAddress);
+      indexedMeters = state.meters;
+    }
+    const scoped = searchMeters(state.search).filter(m => state.area === "all" || districtOf(m) === state.area);
+    const searchable = m => state.labels[m.id]?.hidden !== true;
+    const searching = /[^\s,;]/.test(state.search);
+    const showAll = searching && state.list === "all" && state.searchReturn;
+    state.searchTotal = searching ? scoped.filter(searchable).length : 0;
     const order = MeterView.comparator(state.sort, state.sortReverse, districtOf);
+    if (showAll) return scoped.filter(searchable).sort(order);
     if (state.list !== "dispatch") return scoped.filter(m => inList(m, state.list)).sort(order);
     const ready = scoped.filter(m => inList(m, "dispatch"));
     const check = scoped.filter(m => !hidden(m) && ReviewPlan.fieldCheck(m, state.labels));
@@ -556,6 +561,12 @@
     document.body.dataset.view = state.view;
     document.querySelectorAll("[data-view]").forEach((b) => b.tagName === "BUTTON" && b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
     state.visible = visibleRows();
+    const scope = $("searchScope");
+    const outside = state.searchTotal - state.visible.length;
+    scope.hidden = !state.searchTotal || state.list === "hidden" || state.list === "worklist"
+      || (outside <= 0 && !state.searchReturn);
+    scope.textContent = state.searchReturn ? "Tillbaka" : "Visa alla " + state.searchTotal;
+    scope.title = state.searchReturn ? "Återgå till " + LIST[state.searchReturn].label : "Visa alla sökträffar i området, även filtrerade grupper. Manuellt gömda mätare förblir dolda.";
     const pages = Math.max(1, Math.ceil(state.visible.length / state.pageSize));
     state.page = Math.min(Math.max(1, state.page), pages);
     renderRail();
@@ -730,7 +741,7 @@
     if (m.codes.leak || m.codes.burst || m.codes.dry) tags.push(`<span class="tag code">Infokod ${esc(m.codes.infoCode)}</span>`);
     if (m.codes.acousticLeak || m.codes.acousticOther || m.codes.acousticUndetermined) tags.push(`<span class="tag code">Händelse: ${esc(m.codes.activeEvents)}</span>`);
     if (m.codes.follow) tags.push(`<span class="tag">Följs i Kamstrup</span>`);
-    if (hidden(m)) tags.push(`<span class="tag">Gömd</span>`);
+    if (hidden(m)) tags.push(`<span class="tag">${state.labels[m.id]?.hidden === true ? "Gömd" : "Filtrerad grupp"}</span>`);
     if (state.tripList.some((e) => e.id === m.id)) tags.push(`<span class="tag">I arbetslista</span>`);
     return `<tr data-id="${esc(m.id)}" data-category="${esc(m.category)}" style="--meter-color:${MeterView.statuses[m.category]?.color || MeterView.statuses.normal.color}" class="row${marked ? " is-marked" : ""}${state.focusId === m.id ? " is-focus" : ""}">
       <td class="c-check"><label class="mark-hit"><input type="checkbox" data-mark ${marked ? "checked" : ""} aria-label="Markera ${esc(m.address)}"></label></td>
@@ -1651,6 +1662,7 @@
     if (!LIST[key]) return;
     clearTimeout(focusTimer);
     state.list = key;
+    state.searchReturn = "";
     state.fieldLane = key === "dispatch" ? lane : null;
     const fieldMode = Boolean(window.LeakField) && document.body.classList.contains("field-mode");
     state.view = view === "list" || view === "map" ? view : fieldMode ? state.view : "map";
@@ -1789,7 +1801,34 @@
     }
     render();
   });
-  els.search.addEventListener("input", () => { state.search = els.search.value; state.page = 1; render(); });
+  function refreshSearch(restore = true) {
+    clearTimeout(focusTimer);
+    // Keep an explicitly marked meter open when clearing the query.
+    // A new street, on the other hand, needs its own camera bounds.
+    if (state.search.trim() || !state.marked.has(state.focusId)) state.focusId = "";
+    state.page = 1;
+    state.fieldLane = null;
+    if (restore && state.searchReturn) {
+      state.list = state.searchReturn;
+      state.searchReturn = "";
+    }
+    render();
+    els.rows.closest(".table-wrap").scrollTop = 0;
+  }
+  els.search.addEventListener("input", () => { state.search = els.search.value; refreshSearch(); });
+  els.search.addEventListener("paste", event => {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text || !/[\r\n]/.test(text)) return;
+    event.preventDefault();
+    els.search.setRangeText(text.trim().replace(/[\r\n]+/g, "; "), els.search.selectionStart, els.search.selectionEnd, "end");
+    els.search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  $("searchScope").addEventListener("click", () => {
+    if (state.searchReturn) return refreshSearch();
+    state.searchReturn = state.list;
+    state.list = "all";
+    refreshSearch(false);
+  });
   $("sortDirection").addEventListener("click", () => { state.sortReverse = !state.sortReverse; state.page = 1; render(); });
   function chooseSort(key) {
     if (!MeterView.sortOptions.some(o => o.key === key)) return;
@@ -1816,11 +1855,10 @@
     const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : current < 0 ? Math.max(0, buttons.findIndex(b => b.dataset.sortOption === state.sort)) : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
     buttons[index].focus();
   });
-  els.area.addEventListener("change", () => { state.area = els.area.value; state.page = 1; render(); });
+  els.area.addEventListener("change", () => { state.area = els.area.value; refreshSearch(); });
   els.groupFilter.addEventListener("change", () => {
     state.excluded = new Set([...els.groupFilter.querySelectorAll("input:not(:checked)")].map((i) => i.value));
-    state.page = 1;
-    render();
+    refreshSearch();
   });
   document.addEventListener("click", (event) => {
     const b = event.target.closest("[data-sort]");

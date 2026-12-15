@@ -58,7 +58,11 @@
   }
 
   function remember(meter, position) {
-    if (position && inside(position)) cache[keyOf(meter)] = { ...position, at: Date.now() };
+    if (!position || !inside(position)) return false;
+    const key = keyOf(meter), old = cache[key];
+    if (old && !old.approximate && Object.keys(position).every(k => old[k] === position[k])) return false;
+    cache[key] = { ...position, at: Date.now() };
+    return true;
   }
   function persistCache() {
     const entries = Object.entries(cache);
@@ -272,17 +276,23 @@
         status(`${focusMessage}${located.length} av ${wanted.length} på kartan${current.marked.size ? ` · ${markedFound} av ${current.marked.size} markerade på kartan` : ""}${loading ? " · hämtar kommunens adressregister…" : failed ? " · adressregistret kunde inte hämtas, klicka på en adress för att försöka igen" : `${missing ? ` · ${missing} adresser kunde inte hittas` : ""}${intervalCount ? ` · ${intervalCount} adressintervall visas vid ett angivet husnummer` : ""}`}${index?.stale ? " · sparat adressunderlag" : ""}`);
         if (options.statusElement) options.statusElement.dataset.state = failed || (!loading && missing) ? "warning" : loading ? "loading" : "ready";
       };
-      draw(located, mode);
-      report();
+      if (loading) {
+        draw(located, mode);
+        report();
+      }
       try { index = await Index.load(); } catch { failed = true; }
       if (run !== version) return;
-      loading = false;
-      located.length = 0;
-      for (const m of wanted) {
-        const pos = cachedPosition(m);
-        if (pos) { located.push({ m, pos }); remember(m, pos); }
+      if (loading && !failed) {
+        located.length = 0;
+        for (const m of wanted) {
+          const pos = cachedPosition(m);
+          if (pos) located.push({ m, pos });
+        }
       }
-      if (!failed) persistCache();
+      loading = false;
+      let dirty = false;
+      for (const { m, pos } of located) if (remember(m, pos)) dirty = true;
+      if (dirty && !failed) persistCache();
       draw(located, mode, true);
       report();
       const foundIds = new Set(located.map(e => e.m.id));
@@ -384,7 +394,7 @@
           }
         }
       } else if (mode === "results") {
-        const resultKey = located.filter(({ m }) => current.resultIds.has(m.id)).map(({ m }) => m.id).sort().join(",");
+        const resultKey = located.filter(({ m }) => current.resultIds.has(m.id)).map(({ m, pos }) => `${m.id}:${pos.lat}:${pos.lng}`).sort().join(",");
         if (resultKey !== lastResults || lastFlight) { fitResults(); lastResults = resultKey; }
       } else if (final || located.length) {
         lastFlight = "";

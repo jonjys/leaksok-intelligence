@@ -102,6 +102,47 @@ input[type="checkbox"] { accent-color: var(--ink); }
 .toolbar { background: #fff; border-color: var(--hair); box-shadow: var(--studio-shadow); }
 .toolbar input[type="search"] { background-color: var(--paper-3); border-color: var(--hair); color: var(--ink); }
 .toolbar input[type="search"]:focus { border-color: var(--ink); background-color: #fff; }
+.meter-search { display: flex; flex: 1 1 210px; min-width: 0; gap: 5px; align-items: center; }
+.meter-search #search { flex: 1 1 0; width: 0; font-size: 14px; padding-left: 34px; }
+.meter-search #search::placeholder { color: #536078; }
+#searchScope { flex: none; color: var(--ink); background: var(--amber-soft); border-color: #deb35c; min-height: 36px; }
+@media (max-width: 1199px) { .meter-search { flex-basis: 100%; grid-column: 1 / -1; } }
+@media (max-width: 760px) {
+  .meter-search #search { font-size: 16px; }
+  #searchScope { min-height: 44px; padding-inline: 8px; }
+}
+#mapLegend .map-legend-chip, #mapStatus { font-size: 12px; color: #394b61; }
+#mapLegend .map-legend-chip i { width: 10px; height: 10px; }
+#mapStatus[data-state="warning"] { color: #875309; }
+@media (min-width: 761px) {
+  .meters .addr, body.has-focus .meters .addr { font-size: 14px; letter-spacing: -.012em; }
+  body.has-focus .meters .pill { font-size: 10px; letter-spacing: .025em; }
+  body.has-focus .c-latest > .chg { font-size: 12px; }
+  body.has-focus .c-latest .date,
+  body.has-focus .selection-bar p, body.has-focus #focusMeta { font-size: 12px; color: #475569; }
+  body.has-focus .sel-actions button { min-height: 30px; font-size: 12px; }
+  .meters tr.row > .c-status .sort-metric { color: var(--ink); font-variant-numeric: tabular-nums; }
+  body.has-focus .meters tr.row { border-left: 4px solid var(--meter-color); }
+  body.has-focus .meters tr.row.is-focus { background: #fff5d9; box-shadow: inset 0 0 0 1px #dca22a; }
+  body.has-focus .meters tr.row.is-marked:not(.is-focus) { background: #edf4ff; }
+}
+/* På mindre datorer får färgnyckeln växa nedåt, inte skjuta undan kartan. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  body.has-focus .focus-map {
+    grid-template-rows: auto minmax(200px, 1fr) auto auto auto;
+    gap: 4px;
+  }
+  body.has-focus #map { grid-row: 2; }
+  body.has-focus #mapLegend { grid-row: 3; }
+  body.has-focus .focus-head { padding-block: 0 5px; gap: 4px; }
+  body.has-focus .brief { max-height: min(17vh, 132px); }
+}
+@media (min-width: 1600px) {
+  body.has-focus .workspace { grid-template-columns: clamp(380px, 22vw, 430px) minmax(0, 1fr); }
+  body.has-focus .focus:not(.no-meter):not(.chart-hidden) .focus-grid {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 29vw, 720px);
+  }
+}
 .selection-bar p, .selection-bar p b { color: var(--muted); }
 .selection-bar.has-marked { border-color: var(--amber); background: var(--amber-soft); }
 

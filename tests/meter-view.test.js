@@ -3,6 +3,16 @@ const assert = require('node:assert/strict');
 const { comparator, mapRevision, statuses } = require('../src/meter-view.js');
 const order = (rows, sort, reverse = false) => [...rows].sort(comparator(sort, reverse)).map(m => m.id);
 
+test('street search distinguishes house numbers and compound names, preserving multi-address and serial searches', () => {
+  const rows = ['TESTVÄGEN 1', 'TESTVÄGEN 11', 'STORTESTVÄGEN 1', 'TESTVÄGEN 1 A']
+    .map((street, i) => ({ id: 'm' + i, serial: '12340' + i, address: street + ' TUMBA 14730' }));
+  const find = require('../src/meter-view').searchIndex(rows, require('../src/address-index').parseAddress);
+  assert.deepEqual(find('testvagen'), [rows[0], rows[1], rows[3]]);
+  assert.deepEqual(find('testvägen 1'), [rows[0]]);
+  assert.deepEqual(find('testvägen 1a; 123402\ntestvägen 1a'), [rows[3], rows[2]]);
+  assert.equal(find('testväg').length, 4);
+});
+
 test('House numbers sort naturally in both directions and preserve letter suffixes', () => {
   const rows = ['10', '9C', '9', '9A', '2'].map(id => ({ id, address: `SOLTORPSVÄGEN ${id} TUMBA`, sortRank: 1 }));
   assert.deepEqual(order(rows, 'address'), ['2', '9', '9A', '9C', '10']);

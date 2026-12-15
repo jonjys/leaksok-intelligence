@@ -34,6 +34,19 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       return { count: dots.length, inView: dots.every(l => testMap.getBounds().contains(l.getLatLng())), colors: [...new Set(dots.map(l => l.options.fillColor))] };
     });
     assert.equal((await read()).count, 60, 'Every street result is shown beyond the first page');
+    await page.locator('#search').fill('falkvägen 1');
+    assert.equal(await page.locator('#rows tr.row').count(), 1, 'House 1 does not include 10–19');
+    await page.locator('#rows .addr').first().click();
+    await page.waitForFunction(() => state.focusId);
+    await page.locator('#search').fill('falkvägen');
+    assert.equal(await page.evaluate(() => state.focusId), '', 'A new search releases the old camera target');
+    await page.locator('#rail [data-list="suspect"]').click();
+    await page.locator('#searchScope').click();
+    await page.waitForFunction(() => document.querySelector('#mapStatus').textContent.startsWith('60 av 60'));
+    assert.equal((await read()).count, 60);
+    await page.locator('#searchScope').click();
+    assert.equal(await page.evaluate(() => state.list), 'suspect');
+    await page.locator('#rail [data-list="all"]').click();
     const id = await page.locator('#rows tr.row').first().getAttribute('data-id');
     await page.locator('#rows tr.row').first().locator('.addr').click();
     await page.waitForFunction(id => state.focusId === id, id);
@@ -152,7 +165,11 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
       await fresh.locator('#search').fill(addresses[index]);
       await fresh.waitForFunction(() => state.visible.length === 1);
       await fresh.locator('#rows tr.row .addr').click();
-      await fresh.waitForFunction(lat => window.testMap && testMap.getZoom() === 17 && testMap.getCenter().distanceTo([lat, 17.8]) < 2, lat);
+      // Fitting a single search result can already put the camera there.
+      // Wait for the delayed row click and its own marker, too.
+      await fresh.waitForFunction(lat => state.focusId === state.visible[0]?.id &&
+        document.querySelector('#map .map-pin.is-focus')?.dataset.meterId === state.focusId &&
+        window.testMap && testMap.getZoom() === 17 && testMap.getCenter().distanceTo([lat, 17.8]) < 2, lat);
       assert.equal(await fresh.locator('.map-meter-tip b').count(), 1);
       const approximate = await fresh.evaluate(() => LeakMap.cachedPosition(state.byId.get(state.focusId)).approximate === true);
       assert.equal(approximate, false);

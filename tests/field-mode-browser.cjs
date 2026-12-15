@@ -62,6 +62,7 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
     await page.waitForFunction(()=>LeakField.tab==='map'&&state.view==='map');
     assert.equal(await page.locator('#today').isVisible(),false,'Idag ligger inte kvar över kartan');
     assert.ok((await page.locator('#map').boundingBox()).height>200,'Kartan syns');
+    assert.equal(await page.locator('#search').isVisible(),true,'Sök direkt i kartvyn');
     // Lista: ett listval behåller listan, fliken och vyn stämmer.
     await page.locator('#fieldNav [data-tab="list"]').click();
     await page.locator('#listSelect').selectOption('suspect');
