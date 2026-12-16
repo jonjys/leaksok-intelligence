@@ -20,7 +20,9 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
     await page.locator('button[data-view="map"]').click();
     await page.waitForFunction(()=>{
       const a=document.querySelector('.brief-stats [data-list="dispatch"]'),b=document.querySelector('.brief-stats [data-list="fresh"]');
-      return a&&b&&getComputedStyle(a).backgroundColor==='rgb(232, 53, 31)'&&getComputedStyle(b).backgroundColor==='rgb(255, 176, 0)';
+      return a && b && parseFloat(getComputedStyle(a).borderLeftWidth)>0 &&
+        getComputedStyle(a).borderLeftColor!==getComputedStyle(b).borderLeftColor &&
+        [a,b].every(el=>getComputedStyle(el.querySelector('b')).color==='rgb(17, 46, 66)');
     });
     await page.locator('#rows tr.row').first().locator('[data-mark]').check();
     const before=await page.evaluate(()=>({focus:state.focusId,marked:[...state.marked]}));

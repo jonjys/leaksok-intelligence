@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LeakSök · Från signal till åtgärd</title>
+  <title>LeakSök · Vattenanalys</title>
   <meta name="description" content="Jämför Kamstrup-exporter, hitta nya förändringar och planera kontroller med karta, historik och arbetslista.">
   <meta name="theme-color" content="#0B1A2E">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./src/styles.css?v=20261215-karta1">
-  <link rel="stylesheet" href="./src/workspace.css?v=20261215-karta1">
-  <link rel="stylesheet" href="./src/studio.css?v=20261215-karta1">
-  <link rel="stylesheet" href="./src/field-console.css?v=20261215-karta1">
-  <link rel="stylesheet" href="./src/brand.css?v=20261215-karta1">
-  <link rel="stylesheet" href="./src/field-mode.css?v=20261215-karta1">
-  <link rel="stylesheet" href="./src/polish.css?v=20261215-karta1">
+  <link rel="stylesheet" href="./src/styles.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/workspace.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/studio.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/field-console.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/brand.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/field-mode.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/polish.css?v=20261216-vy">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -21,13 +21,17 @@
   <header class="topbar">
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="13" fill="currentColor"/><path d="M11 25V15a4 4 0 0 1 4-4h4m-8 14a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4V15" stroke="white" stroke-width="2.6" stroke-linecap="round"/><path d="M17 20h3l3-5 3 10 3-5" stroke="#9DC5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="11" r="3" fill="#BBD7FF"/></svg>
-      <h1>LeakSök<span class="brand-caption">SIGNAL &amp; FÄLT</span></h1>
+      <h1>LeakSök<span class="brand-caption">Vattenanalys</span></h1>
     </div>
     <div class="top-actions">
       <div class="view-toggle" role="group" aria-label="Arbetsyta">
         <button type="button" data-view="list" aria-pressed="true">Lista</button>
         <button type="button" data-view="map" aria-pressed="false">Karta</button>
       </div>
+      <button type="button" class="secondary" id="wideList" aria-pressed="false" aria-controls="rows" title="Ge mätarlistan mer plats bredvid kartan">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1" y="2" width="14" height="12" rx="2"/><path d="M10 2v12M4 6h3M4 10h3"/></svg>
+        Bred lista
+      </button>
       <button type="button" id="openWorklist" class="secondary">Arbetslista <b id="worklistCount">0</b></button>
       <button type="button" id="pickFiles" class="primary">＋ Importera</button>
       <details class="menu" id="infoMenu">
@@ -254,35 +258,35 @@
     </form>
   </dialog>
 
-  <script src="./src/storage.js?v=20261215-karta1"></script>
-  <script src="./src/folder-import.js?v=20261215-karta1"></script>
-  <script src="./src/backup.js?v=20261215-karta1"></script>
-  <script src="./src/parse.js?v=20261215-karta1"></script>
-  <script src="./src/history.js?v=20261215-karta1"></script>
-  <script src="./src/rhythm.js?v=20261215-karta1"></script>
-  <script src="./src/area-signals.js?v=20261215-karta1"></script>
-  <script src="./src/pooled-signals.js?v=20261215-karta1"></script>
-  <script src="./src/repairs.js?v=20261215-karta1"></script>
-  <script src="./src/new-meters.js?v=20261215-karta1"></script>
-  <script src="./src/self-check.js?v=20261215-karta1"></script>
-  <script src="./src/learned-cases.js?v=20261215-karta1"></script>
-  <script src="./src/insights.js?v=20261215-karta1"></script>
-  <script src="./src/case-learning.js?v=20261215-karta1"></script>
-  <script src="./src/engine.js?v=20261215-karta1"></script>
-  <script src="./src/xlsx-writer.js?v=20261215-karta1"></script>
-  <script src="./src/field-export.js?v=20261215-karta1"></script>
-  <script src="./src/chart.js?v=20261215-karta1"></script>
-  <script src="./src/meter-view.js?v=20261215-karta1"></script>
-  <script src="./src/address-index.js?v=20261215-karta1"></script>
-  <script src="./src/map.js?v=20261215-karta1"></script>
-  <script src="./src/worklist.js?v=20261215-karta1"></script>
-  <script src="./src/review-plan.js?v=20261215-karta1"></script>
-  <script src="./src/ai-review.js?v=20261215-karta1"></script>
-  <script src="./src/comparison.js?v=20261215-karta1"></script>
-  <script src="./src/app.js?v=20261215-karta1"></script>
-  <script src="./src/studio-motion.js?v=20261215-karta1"></script>
-  <script src="./src/field-mode.js?v=20261215-karta1"></script>
-  <script src="./src/polish.js?v=20261215-karta1"></script>
+  <script src="./src/storage.js?v=20261216-vy"></script>
+  <script src="./src/folder-import.js?v=20261216-vy"></script>
+  <script src="./src/backup.js?v=20261216-vy"></script>
+  <script src="./src/parse.js?v=20261216-vy"></script>
+  <script src="./src/history.js?v=20261216-vy"></script>
+  <script src="./src/rhythm.js?v=20261216-vy"></script>
+  <script src="./src/area-signals.js?v=20261216-vy"></script>
+  <script src="./src/pooled-signals.js?v=20261216-vy"></script>
+  <script src="./src/repairs.js?v=20261216-vy"></script>
+  <script src="./src/new-meters.js?v=20261216-vy"></script>
+  <script src="./src/self-check.js?v=20261216-vy"></script>
+  <script src="./src/learned-cases.js?v=20261216-vy"></script>
+  <script src="./src/insights.js?v=20261216-vy"></script>
+  <script src="./src/case-learning.js?v=20261216-vy"></script>
+  <script src="./src/engine.js?v=20261216-vy"></script>
+  <script src="./src/xlsx-writer.js?v=20261216-vy"></script>
+  <script src="./src/field-export.js?v=20261216-vy"></script>
+  <script src="./src/chart.js?v=20261216-vy"></script>
+  <script src="./src/meter-view.js?v=20261216-vy"></script>
+  <script src="./src/address-index.js?v=20261216-vy"></script>
+  <script src="./src/map.js?v=20261216-vy"></script>
+  <script src="./src/worklist.js?v=20261216-vy"></script>
+  <script src="./src/review-plan.js?v=20261216-vy"></script>
+  <script src="./src/ai-review.js?v=20261216-vy"></script>
+  <script src="./src/comparison.js?v=20261216-vy"></script>
+  <script src="./src/app.js?v=20261216-vy"></script>
+  <script src="./src/studio-motion.js?v=20261216-vy"></script>
+  <script src="./src/field-mode.js?v=20261216-vy"></script>
+  <script src="./src/polish.js?v=20261216-vy"></script>
 </body>
 </html>
 
