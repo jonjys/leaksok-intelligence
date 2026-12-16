@@ -43,8 +43,7 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
         await page.locator('#fieldNav [data-tab="list"]').click();
         const rail=await page.locator('#rail').boundingBox(),work=await page.locator('.workspace').boundingBox();
         assert.ok(rail.y+rail.height<=work.y,'Mobile navigation does not overlap the list');
-        await page.locator('#rail .rail-more > summary').click();
-        await page.locator('#rail .rail-more [data-list="confirmed"]').click();
+        await page.locator('#listSelect').selectOption('confirmed');
         assert.equal(await page.locator('#listSelect').inputValue(),'confirmed');
         await page.screenshot({path:'test-results/studio-mobile.png',fullPage:true});
       }

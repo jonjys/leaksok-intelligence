@@ -292,13 +292,13 @@
         <div class="today-empty"><button type="button" data-f="import" class="dark">＋ Importera</button></div>`;
       return;
     }
-    const usable = (m) => !s.labels[m.id]?.hidden && !["ignored", "repaired"].includes(m.category);
+    const usable = (m) => a.inArea(m) && !s.labels[m.id]?.hidden && !["ignored", "repaired", "confirmed"].includes(m.category);
     const dispatch = s.meters.filter((m) => m.category === "dispatch" && usable(m)).sort((x, y) => y.priority - x.priority);
     const fresh = s.meters.filter((m) => m.category === "suspect_auto" && a.isFresh(m) && usable(m)).sort((x, y) => y.priority - x.priority);
     const freshCount = s.meters.filter((m) => a.inList(m, "fresh")).length; // samma som listan Nytt 14 dagar
-    const pooledGroups = (s.pooledSignals?.findings || []).filter((f) => ["main_line", "shared_source"].includes(f.type) && f.strength >= POOLED_MIN_STRENGTH);
+    const pooledGroups = (s.pooledSignals?.findings || []).filter(a.inSignalScope).filter((f) => ["main_line", "shared_source"].includes(f.type) && f.strength >= POOLED_MIN_STRENGTH);
     // Den samlade analysen ersätter de äldre områdeskorten när den har något att visa.
-    const areas = pooledGroups.length ? [] : (s.areaSignals || []).filter((g) => !g.broad);
+    const areas = pooledGroups.length ? [] : (s.areaSignals || []).filter((g) => !g.broad && a.inSignalScope(g));
     const { html: aiHtml, ranks } = aiPanel(s);
 
     // AI-ordningen först när en aktuell plan finns, sedan regelmotorns kort.
@@ -316,7 +316,7 @@
     const shownIds = new Set(shown.map((c) => c.id));
     const dispatchLeft = dispatch.filter((m) => !shownIds.has(m.id)).length;
     const freshLeft = s.meters.filter((m) => a.inList(m, "fresh") && !shownIds.has(m.id)).length;
-    const newToday = s.meters.filter((m) => m.isNewToday).length;
+    const newToday = s.meters.filter((m) => m.isNewToday && usable(m)).length;
     const stamp = s.latestExport ? stampFmt.format(s.latestExport) : "";
     const ageHours = s.latestExport ? (Date.now() - s.latestExport) / 3600000 : 0;
     const warn = s.storageError ? `<div class="today-warn"><b>Historiken kunde inte sparas på telefonen.</b> Den finns kvar tills du stänger appen. Spara en säkerhetskopia under Mer.</div>`
@@ -330,7 +330,7 @@
     const ongoingHtml = ongoing.length ? `<p class="today-sec">Störst pågående</p><div class="today-rows">${ongoing.map((m) => `<button type="button" class="today-row" data-meter="${esc(m.id)}" data-f="map"><b>${esc(short(m))}</b><span>${num(m.finding?.ref?.level, 0)} → ${num(m.latest?.value, 0)}</span><small>${esc(sinceOf(m))}</small></button>`).join("")}</div>` : "";
     // Nya LEAK-koder: flöde efter mätaren, alltså kundsidan. En rad, ingen läcksökning.
     const newLeak = s.meters.filter((m) => m.codes?.leakNew && m.category === "customer_side" && usable(m)).length;
-    const alwaysFlow = s.meters.filter((m) => m.category === "always_flow").length;
+    const alwaysFlow = s.meters.filter((m) => m.category === "always_flow" && a.inArea(m)).length;
     const leakHtml = newLeak || alwaysFlow ? `<div class="today-leak"><button type="button" data-f="list" data-target="customer_side"><b>${num(newLeak)}</b> nya LEAK-koder · efter mätaren, kundkontakt</button>${alwaysFlow ? `<span>${num(alwaysFlow)} mätare med ständigt flöde (höghus m.m.) visas inte</span>` : ""}</div>` : "";
     el.innerHTML = `<div class="today-head">
         <p class="kicker">Export ${esc(stamp)}</p>

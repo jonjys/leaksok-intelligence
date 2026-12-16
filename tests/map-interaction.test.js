@@ -14,13 +14,15 @@ function element() {
 }
 function appHarness() {
   const meters = Array.from({ length: 61 }, (_, i) => ({ id: String(i), address: `FALKVÄGEN ${i + 1} TUMBA 14730`, category: 'suspect_auto', series: [], latest: { value: 50 }, status: 'Misstänk' }));
-  const state = { files: [{}], view: 'list', focusId: 'old', marked: new Set(['old']), visible: meters, byId: new Map(meters.map(m => [m.id, m])), list: 'all', search: '', area: 'all', chartHidden: true };
+  const state = { files: [{}], view: 'list', focusId: 'old', marked: new Set(['old']), visible: meters, byId: new Map(meters.map(m => [m.id, m])), list: 'all', search: '', areas: new Set(), areaMode: 'include', chartHidden: true };
   const nodes = new Map();
   const els = Object.fromEntries(['focus', 'focusChart', 'focusTitle', 'focusMeta', 'rows'].map(k => [k, element()]));
   const updates = [], charts = [];
   const context = { comparisonHtml: () => "", excelPHtml: () => "", state, els, LIST: { suspect: { label: 'Misstänk' } }, $: id => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); }, document: { body: element(), createElement: () => ({ dataset: {}, setAttribute() {} }) }, window: { matchMedia: () => ({ matches: false }) }, localStorage: { setItem() {} }, VIEW_KEY: 'view', clearTimeout() {}, focusTimer: 1, focusRequest: 0, mapRenderVersion: 0, MeterView, lastMapKey: '', Engine: { fmtDate: () => '', fmtPct: () => '' }, num: String, esc: String, shortAddress: m => m.address, openChart() {}, Chart: { render: (el, m) => charts.push(m.id) }, ensureMap: () => ({ invalidate() {}, update: options => { updates.push(options); } }), requestAnimationFrame: fn => fn() };
   context.render = () => context.renderFocus();
   vm.createContext(context);
+  context.Parse = require('../src/parse.js');
+  vm.runInContext(appSource.slice(appSource.indexOf('  const districtCache ='), appSource.indexOf('  function inSignalScope(')), context);
   vm.runInContext(appSource.slice(appSource.indexOf('  function renderFocus()'), appSource.indexOf('  function openChart(id)')) + appSource.slice(appSource.indexOf('  function setList('), appSource.indexOf('  // Window resize')), context);
   return { context, state, els, updates, charts, meters };
 }

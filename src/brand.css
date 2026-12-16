@@ -351,3 +351,29 @@ dialog .eyebrow, .eyebrow { color: var(--red); font-weight: 900; }
   #brief .brief-stats button { font-size: 14px; padding-inline: 14px; }
   #brief .brief-stats button b { font-size: 25px; }
 }
+
+/* Områden: samma urval styr träffar, kartpunkter och sidomenyn. */
+#areaMenu > summary { font-size: 13px; justify-content: space-between; }
+#areaLabel { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 185px; }
+#areaMenu.filtered > summary { background: #e2f5f2; border-color: #58a69f; color: #07555a; }
+#areaMenu .menu-panel {
+  width: min(278px, calc(100vw - 42px)); min-width: 0;
+  max-height: min(460px, 60dvh); overflow: auto; overscroll-behavior: contain;
+}
+#areaMenu .area-mode, #areaMenu .area-actions { display: flex; padding: 3px; gap: 4px; }
+#areaMenu .area-mode { background: #edf3f6; border-radius: 9px; }
+#areaMenu button { flex: 1; justify-content: center; font-size: 13px; min-height: 36px; }
+#areaMenu button[aria-pressed=true], #areaMenu [data-areas=done] { background: #006a70; color: white; }
+#areaMenu [data-areas=exclude][aria-pressed=true] { background: #8d401c; }
+#areaMenu #areaFilter { width: auto; max-width: none; }
+#areaMenu label { font-size: 14px; cursor: pointer; min-height: 36px; }
+#areaMenu label:has(:checked) { background: #e2f5f2; color: #07555a; font-weight: 700; }
+#areaMenu:has([data-areas=exclude][aria-pressed=true]) label:has(:checked) { background: #fff1e8; color: #8d401c; text-decoration: line-through; }
+#areaMenu .area-actions { border-top: 1px solid var(--line); }
+.selection-menu [data-sel=incident] { font-weight: 800; color: #96212c; }
+@media (max-width: 760px) {
+  #areaMenu { min-width: 0; }
+  #areaMenu .menu-panel { left: 0; right: auto; }
+  body.field-mode[data-tab=map] .toolbar #areaMenu { display: block; grid-column: 1/-1; }
+  #areaMenu label { min-height: 42px; }
+}

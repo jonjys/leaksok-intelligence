@@ -136,6 +136,36 @@ const { buildDailyExports, toCsv } = require('./fixtures/synthetic-exports.js');
     await page.waitForFunction(() => !state.chartHidden);
     assert.equal(await page.locator('#focusChart').isVisible(), true, 'Clicking the same address restores its graph');
     assert.equal((await read()).count, 60, 'Focused marker keeps every list pin');
+    // Two confirmed neighbours leave both the search and map, even if marked.
+    await page.locator('#rail [data-list="all"]').click();
+    await page.locator('#search').fill('falkvägen');
+    const leakIds = await page.evaluate(() => {
+      state.marked.clear();
+      const ids = state.visible.slice(4,6).map(m => m.id);
+      ids.forEach((id,i) => { state.labels[id] = {comment: 'Mätare ' + i, shareNote: !i}; state.marked.add(id); });
+      LeakApp.render();
+      return ids;
+    });
+    await page.locator('#selectionBar .selection-menu summary').click();
+    await page.locator('[data-sel=incident]').click();
+    await page.locator('#decisionSave').click();
+    await page.waitForFunction(() => document.querySelector('#mapStatus').textContent.startsWith('58 av 58'));
+    assert.equal((await read()).count, 58);
+    assert.deepEqual(await page.evaluate(() => [state.visible.length, state.marked.size, state.searchTotal]), [58,0,58]);
+    await page.locator('#rail [data-list="confirmed"]').click();
+    assert.deepEqual(await page.evaluate(() => state.visible.map(m => m.id).sort()), leakIds.sort());
+    assert.deepEqual(await page.evaluate(() => state.visible.map(m => [m.label.comment,m.label.shareNote]).sort()), [['Mätare 0',true],['Mätare 1',false]]);
+    await page.locator('#rail [data-list="all"]').click();
+    await page.locator('#rows [data-mark]').first().check();
+    await page.locator('#areaMenu summary').click();
+    await page.locator('[data-areas=exclude]').click();
+    await page.locator('#areaFilter input[value="Tullinge"]').check();
+    assert.equal(await page.evaluate(() => state.visible.length),58);
+    await page.locator('#areaFilter input[value="Tumba-Storvreten"]').check();
+    assert.deepEqual(await page.evaluate(() => [state.visible.length,state.marked.size,state.focusId]),[0,0,'']);
+    await page.waitForFunction(() => !Object.values(testMap._layers).some(l => l instanceof L.CircleMarker));
+    await page.locator('[data-areas=reset]').click();
+    assert.equal(await page.evaluate(() => state.visible.length),58);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'Phone has no horizontal overflow');
     // Previously failing Excel addresses must work without a preloaded cache.

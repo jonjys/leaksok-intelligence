@@ -7,13 +7,13 @@
   <meta name="description" content="Jämför Kamstrup-exporter, hitta nya förändringar och planera kontroller med karta, historik och arbetslista.">
   <meta name="theme-color" content="#0B1A2E">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./src/styles.css?v=20261216-vy">
-  <link rel="stylesheet" href="./src/workspace.css?v=20261216-vy">
-  <link rel="stylesheet" href="./src/studio.css?v=20261216-vy">
-  <link rel="stylesheet" href="./src/field-console.css?v=20261216-vy">
-  <link rel="stylesheet" href="./src/brand.css?v=20261216-vy">
-  <link rel="stylesheet" href="./src/field-mode.css?v=20261216-vy">
-  <link rel="stylesheet" href="./src/polish.css?v=20261216-vy">
+  <link rel="stylesheet" href="./src/styles.css?v=20261216-omraden">
+  <link rel="stylesheet" href="./src/workspace.css?v=20261216-omraden">
+  <link rel="stylesheet" href="./src/studio.css?v=20261216-omraden">
+  <link rel="stylesheet" href="./src/field-console.css?v=20261216-omraden">
+  <link rel="stylesheet" href="./src/brand.css?v=20261216-omraden">
+  <link rel="stylesheet" href="./src/field-mode.css?v=20261216-omraden">
+  <link rel="stylesheet" href="./src/polish.css?v=20261216-omraden">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -79,7 +79,20 @@
           <button type="button" class="secondary sort-direction" id="sortDirection" aria-label="Byt sorteringsriktning · fallande" aria-pressed="false">↓</button>
         </div>
         <details class="menu sort-info" id="sortInfo"><summary aria-label="Om vald sortering" title="Om sorteringen">i</summary><div class="menu-panel"><p id="sortHelp" class="sort-help"></p></div></details>
-        <label class="field"><span>Område</span><select id="areaFilter"><option value="all">Alla</option></select></label>
+        <details class="menu" id="areaMenu">
+          <summary><span id="areaLabel">Alla områden</span></summary>
+          <div class="menu-panel">
+            <div class="area-mode" role="group" aria-label="Områdesfilter">
+              <button type="button" data-areas="include" aria-pressed="true">Visa bara</button>
+              <button type="button" data-areas="exclude" aria-pressed="false">Alla utom</button>
+            </div>
+            <div id="areaFilter" role="group" aria-label="Områden"></div>
+            <div class="area-actions">
+              <button type="button" data-areas="reset">Visa alla</button>
+              <button type="button" data-areas="done">Klar</button>
+            </div>
+          </div>
+        </details>
         <details class="menu" id="groupFilter">
           <summary>Filter <span id="groupFilterCount"></span></summary>
           <div class="menu-panel">
@@ -258,35 +271,35 @@
     </form>
   </dialog>
 
-  <script src="./src/storage.js?v=20261216-vy"></script>
-  <script src="./src/folder-import.js?v=20261216-vy"></script>
-  <script src="./src/backup.js?v=20261216-vy"></script>
-  <script src="./src/parse.js?v=20261216-vy"></script>
-  <script src="./src/history.js?v=20261216-vy"></script>
-  <script src="./src/rhythm.js?v=20261216-vy"></script>
-  <script src="./src/area-signals.js?v=20261216-vy"></script>
-  <script src="./src/pooled-signals.js?v=20261216-vy"></script>
-  <script src="./src/repairs.js?v=20261216-vy"></script>
-  <script src="./src/new-meters.js?v=20261216-vy"></script>
-  <script src="./src/self-check.js?v=20261216-vy"></script>
-  <script src="./src/learned-cases.js?v=20261216-vy"></script>
-  <script src="./src/insights.js?v=20261216-vy"></script>
-  <script src="./src/case-learning.js?v=20261216-vy"></script>
-  <script src="./src/engine.js?v=20261216-vy"></script>
-  <script src="./src/xlsx-writer.js?v=20261216-vy"></script>
-  <script src="./src/field-export.js?v=20261216-vy"></script>
-  <script src="./src/chart.js?v=20261216-vy"></script>
-  <script src="./src/meter-view.js?v=20261216-vy"></script>
-  <script src="./src/address-index.js?v=20261216-vy"></script>
-  <script src="./src/map.js?v=20261216-vy"></script>
-  <script src="./src/worklist.js?v=20261216-vy"></script>
-  <script src="./src/review-plan.js?v=20261216-vy"></script>
-  <script src="./src/ai-review.js?v=20261216-vy"></script>
-  <script src="./src/comparison.js?v=20261216-vy"></script>
-  <script src="./src/app.js?v=20261216-vy"></script>
-  <script src="./src/studio-motion.js?v=20261216-vy"></script>
-  <script src="./src/field-mode.js?v=20261216-vy"></script>
-  <script src="./src/polish.js?v=20261216-vy"></script>
+  <script src="./src/storage.js?v=20261216-omraden"></script>
+  <script src="./src/folder-import.js?v=20261216-omraden"></script>
+  <script src="./src/backup.js?v=20261216-omraden"></script>
+  <script src="./src/parse.js?v=20261216-omraden"></script>
+  <script src="./src/history.js?v=20261216-omraden"></script>
+  <script src="./src/rhythm.js?v=20261216-omraden"></script>
+  <script src="./src/area-signals.js?v=20261216-omraden"></script>
+  <script src="./src/pooled-signals.js?v=20261216-omraden"></script>
+  <script src="./src/repairs.js?v=20261216-omraden"></script>
+  <script src="./src/new-meters.js?v=20261216-omraden"></script>
+  <script src="./src/self-check.js?v=20261216-omraden"></script>
+  <script src="./src/learned-cases.js?v=20261216-omraden"></script>
+  <script src="./src/insights.js?v=20261216-omraden"></script>
+  <script src="./src/case-learning.js?v=20261216-omraden"></script>
+  <script src="./src/engine.js?v=20261216-omraden"></script>
+  <script src="./src/xlsx-writer.js?v=20261216-omraden"></script>
+  <script src="./src/field-export.js?v=20261216-omraden"></script>
+  <script src="./src/chart.js?v=20261216-omraden"></script>
+  <script src="./src/meter-view.js?v=20261216-omraden"></script>
+  <script src="./src/address-index.js?v=20261216-omraden"></script>
+  <script src="./src/map.js?v=20261216-omraden"></script>
+  <script src="./src/worklist.js?v=20261216-omraden"></script>
+  <script src="./src/review-plan.js?v=20261216-omraden"></script>
+  <script src="./src/ai-review.js?v=20261216-omraden"></script>
+  <script src="./src/comparison.js?v=20261216-omraden"></script>
+  <script src="./src/app.js?v=20261216-omraden"></script>
+  <script src="./src/studio-motion.js?v=20261216-omraden"></script>
+  <script src="./src/field-mode.js?v=20261216-omraden"></script>
+  <script src="./src/polish.js?v=20261216-omraden"></script>
 </body>
 </html>
 
