@@ -36,7 +36,7 @@
     { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak", "repair_reopened"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
     { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
     { group: true, key: "kamstrup", label: "Kamstrup säger annat", test: (m) => hasInsight(m, "kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"), hint: "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår", more: true },
-    { key: "confirmed", label: "Aktiva läckor", test: (m) => m.category === "confirmed" },
+    { key: "confirmed", label: "Läcka", test: (m) => m.category === "confirmed", hint: "Konstaterade läckor som väntar på lagning" },
     { key: "repaired", label: "Lagade", test: (m) => m.label?.type === "repaired" },
     { key: "stable_high", label: "Stabilt hög", test: (m) => m.category === "stable_high", more: true },
     { key: "sparse_history", label: "Glest underlag", test: (m) => m.category === "sparse_history", more: true },
@@ -66,7 +66,7 @@
     const at = onsetOf(m), latest = state.latestExport;
     return Boolean(at && latest && (latest - at) / 86400000 <= FRESH_DAYS);
   }
-  const PRIMARY_LISTS = ["today", "fresh", "dispatch", "suspect", "all", "worklist"];
+  const PRIMARY_LISTS = ["today", "fresh", "dispatch", "suspect", "confirmed", "all", "worklist"];
 
   const DEFAULT_HIDDEN = ["customer_side", "always_flow", "noise", "seasonal", "ignored"];
   const DECISIONS = [
@@ -87,7 +87,7 @@
     files: [], labels: loadLabelBackup(), tripList: [], profileId: null, profileName: null,
     areaSignals: [], coordinatesKey: "", reviewKey: "", prepared: null, cache: new Map(), meters: [], byId: new Map(), latestExport: null,
     list: "all", fieldLane: null, fieldLaneEffective: "ready", fieldCounts: { ready: 0, check: 0 },
-    search: "", searchReturn: "", searchTotal: 0, sort: "suspicion", sortReverse: false, area: "all", excluded: new Set(DEFAULT_HIDDEN),
+    search: "", searchReturn: "", searchTotal: 0, sort: "suspicion", sortReverse: false, areas: new Set(), areaMode: "include", excluded: new Set(DEFAULT_HIDDEN),
     page: 1, pageSize: 50, marked: new Set(), focusId: "", chartHidden: false, expanded: new Set(),
     view: readView(), importing: false, historyDirty: false, storageError: "", visible: [],
   };
@@ -536,7 +536,24 @@
   }
   const hidden = (m) => state.labels[m.id]?.hidden === true || (state.excluded.has(m.category) && state.labels[m.id]?.hidden !== false);
 
+  function inArea(m) {
+    return !state.areas.size || state.areas.has(districtOf(m)) === (state.areaMode === "include");
+  }
+  // En bekräftad läcka är ett aktivt ärende, inte en ny sökträff.
+  function inScope(m, key) {
+    if (!inArea(m)) return false;
+    if (key === "confirmed") return m.category === "confirmed";
+    return m.category !== "confirmed" || key === "worklist" || key === "hidden";
+  }
+  // Behåll analysen intakt. Visa bara grupper som kan markeras i sin helhet.
+  function inSignalScope(signal) {
+    return signal.ids.every(id => {
+      const meter = state.byId.get(id);
+      return meter && inScope(meter, "all");
+    });
+  }
   function inList(m, key) {
+    if (!inScope(m, key)) return false;
     if (key === "hidden") return hidden(m);
     // Arbetslistan är ditt eget urval: dolda och filtrerade kategorier visas ändå.
     if (key === "worklist") return LIST.worklist.test(m);
@@ -551,8 +568,8 @@
       searchMeters = MeterView.searchIndex(state.meters, LeakAddressIndex.parseAddress);
       indexedMeters = state.meters;
     }
-    const scoped = searchMeters(state.search).filter(m => state.area === "all" || districtOf(m) === state.area);
-    const searchable = m => state.labels[m.id]?.hidden !== true;
+    const scoped = searchMeters(state.search).filter(m => inScope(m, state.list));
+    const searchable = m => m.category !== "confirmed" && state.labels[m.id]?.hidden !== true;
     const searching = /[^\s,;]/.test(state.search);
     const showAll = searching && state.list === "all" && state.searchReturn;
     state.searchTotal = searching ? scoped.filter(searchable).length : 0;
@@ -570,12 +587,17 @@
 
   // ---------------- render ----------------
   function render() {
+    // Vanliga markeringar följer med mellan sökningar. Avstängda områden och
+    // flyttade läckor ska inte läggas tillbaka som extra kartpunkter.
+    const allowed = id => state.byId.has(id) && inScope(state.byId.get(id), state.list);
+    for (const id of state.marked) if (!allowed(id)) state.marked.delete(id);
+    if (state.focusId && !allowed(state.focusId)) state.focusId = "";
     document.body.dataset.view = state.view;
     document.querySelectorAll("[data-view]").forEach((b) => b.tagName === "BUTTON" && b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
     state.visible = visibleRows();
     const scope = $("searchScope");
     const outside = state.searchTotal - state.visible.length;
-    scope.hidden = !state.searchTotal || state.list === "hidden" || state.list === "worklist"
+    scope.hidden = !state.searchTotal || ["confirmed", "hidden", "worklist"].includes(state.list)
       || (outside <= 0 && !state.searchReturn);
     scope.textContent = state.searchReturn ? "Tillbaka" : "Visa alla " + state.searchTotal;
     scope.title = state.searchReturn ? "Återgå till " + LIST[state.searchReturn].label : "Visa alla sökträffar i området, även filtrerade grupper. Manuellt gömda mätare förblir dolda.";
@@ -631,7 +653,7 @@
       return;
     }
     const areaOpen = els.brief.querySelector(".area-signals")?.open;
-    const report = Engine.morning(state.meters, state.labels, state.latestExport);
+    const report = Engine.morning(state.meters.filter(inArea), state.labels, state.latestExport);
     const exportAt = state.latestExport;
     const ageHours = exportAt ? (Date.now() - exportAt.getTime()) / 3600000 : Infinity;
     const time = exportAt ? `${Engine.fmtDate(exportAt, true)} ${String(exportAt.getHours()).padStart(2, "0")}:${String(exportAt.getMinutes()).padStart(2, "0")}` : "okänt";
@@ -660,32 +682,34 @@
     }
     // En enda panel för allt som stiger tillsammans: samlade grupper
     // (huvudledning?/gemensam källa?), enskilda källor (SV?) och Områdeskollen.
-    const pooledGroups = (state.pooledSignals?.findings || []).filter((f) => f.type !== "single_source");
-    const pooledSingles = (state.pooledSignals?.findings || []).filter((f) => f.type === "single_source").length;
+    const findings = (state.pooledSignals?.findings || []).filter(inSignalScope);
+    const areaSignals = state.areaSignals.filter(inSignalScope);
+    const pooledGroups = findings.filter((f) => f.type !== "single_source");
+    const pooledSingles = findings.filter((f) => f.type === "single_source").length;
     const smartLists = state.insights ? ["growing", "quieted", "stopped", "slow", "not_leak", "kamstrup", "new_outlier", "like_leak"].map((key) => [key, state.meters.filter((m) => inList(m, key)).length]).filter(([, n]) => n) : [];
-    if (pooledGroups.length || pooledSingles || state.areaSignals.length || smartLists.length) {
+    if (pooledGroups.length || pooledSingles || areaSignals.length || smartLists.length) {
       const label = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring" };
-      const topPooled = pooledGroups[0], topArea = state.areaSignals[0];
+      const topPooled = pooledGroups[0], topArea = areaSignals[0];
       const areaPreview = topArea ? topArea.stats ? `${Engine.fmtSigned(topArea.stats.medianDelta)} i nivå · ${topArea.stats.medianPct == null ? "referens 0" : Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser` : topArea.anchorAddress : "";
       const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup", "new_outlier", "like_leak"].includes(k)).reduce((n, [, v]) => n + v, 0);
       const parts = [
         smartLists.length ? `Smart koll${smartCount ? ` · ${smartCount}` : ""}` : "",
         pooledGroups.length || pooledSingles ? `Gemensamma ökningar · ${pooledGroups.length}${pooledSingles ? ` · ${pooledSingles} enskilda (SV?)` : ""}` : "",
-        state.areaSignals.length ? `Områdeskollen · ${state.areaSignals.length} områdessignal${state.areaSignals.length > 1 ? "er" : ""}` : "",
+        areaSignals.length ? `Områdeskollen · ${areaSignals.length} områdessignal${areaSignals.length > 1 ? "er" : ""}` : "",
       ].filter(Boolean).join(" · ");
       const preview = topPooled ? `${label[topPooled.type]} ${topPooled.peak.address}` : areaPreview || (pooledSingles ? "Enskilda källor" : "Läckmönster och troliga förklaringar");
       const smartHtml = smartLists.length ? `<div class="smart-chips" role="group" aria-label="Smart koll">${smartLists.map(([key, n]) => `<button type="button" class="smart-chip chip-${key}" data-list="${key}" title="${esc(LIST[key].hint || "")}"><b>${n.toLocaleString("sv-SE")}</b> ${esc(LIST[key].label)}</button>`).join("")}</div>` : "";
       const pooledHtml = pooledGroups.length || pooledSingles ? `<div class="area-signal-list pooled-signals">${pooledGroups.map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(label[f.type])} · ${esc(f.peak.address)}</b><span class="sub">${f.risingBuildings} adresser · sedan ${esc(f.onset)} · styrka ${String(f.strength).replace(".", ",")}${f.pattern === "growing" ? " · växer" : ""}</span></div></div><p>${esc(f.summary)}</p><p>${esc(f.action)}</p><button type="button" class="secondary" data-pooled="${esc(f.id)}">Markera ${f.ids.length} och visa på kartan</button></div>`).join("")}${pooledSingles ? `<p class="small">Enskilda källor: ${pooledSingles} mätare stiger tydligt medan grannarna är oförändrade. Pekar på servis (SV), ventil eller fastighet. De är märkta "Enskild källa · SV?" i listan.</p>` : ""}</div>` : "";
-      const primary = state.areaSignals.slice(0, 5), extra = state.areaSignals.slice(5);
-      const areaHtml = state.areaSignals.length ? `<div class="area-signal-list">${pooledHtml ? `<p class="kicker area-kicker">Områdeskollen</p>` : ""}${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div>` : "";
+      const primary = areaSignals.slice(0, 5), extra = areaSignals.slice(5);
+      const areaHtml = areaSignals.length ? `<div class="area-signal-list">${pooledHtml ? `<p class="kicker area-kicker">Områdeskollen</p>` : ""}${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div>` : "";
       // Enskilda källor (SV?) som egna kort: en mätare stiger medan grannarna står still.
-      const singles = (state.pooledSignals?.findings || []).filter((f) => f.type === "single_source");
+      const singles = findings.filter((f) => f.type === "single_source");
       const singlesHtml = singles.length ? `<div class="area-signal-list single-sources">${singles.map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(f.peak.address)}</b><span class="sub">${esc(String(f.peak.base).replace(".", ","))} → ${esc(String(f.peak.current).replace(".", ","))} · sedan ${esc(f.onset)} · ${f.neighborBuildings} grannhus oförändrade</span></div></div><p>${esc(f.action)}</p><button type="button" class="secondary" data-focus="${esc(f.peak.id)}">Visa mätaren</button></div>`).join("")}</div>` : "";
       const sections = [
         smartHtml ? ["sk-smart", "Smart koll", smartHtml] : null,
         pooledGroups.length ? ["sk-pooled", "Gemensamma ökningar", pooledHtml.replace(/<p class="small">Enskilda källor:[^]*?<\/p>/, "")] : null,
         singles.length ? ["sk-single", "Enskilda källor (SV?)", singlesHtml] : null,
-        state.areaSignals.length ? ["sk-area", "Områdeskollen", areaHtml] : null,
+        areaSignals.length ? ["sk-area", "Områdeskollen", areaHtml] : null,
       ].filter(Boolean);
       const jump = sections.length > 1 ? `<nav class="sk-jump" aria-label="Hoppa till">${sections.map(([id, title]) => `<button type="button" data-jump="${id}">${esc(title)}</button>`).join("")}</nav>` : "";
       els.brief.insertAdjacentHTML("beforeend", `<details class="area-signals"${areaOpen ? " open" : ""}><summary><span>${esc(parts)}</span><b>${esc(preview)}</b><span class="sk-close" aria-hidden="true">Stäng ✕</span></summary>${jump}${sections.map(([id, title, html]) => `<section class="sk-section" id="${id}"><h3 class="sk-title">${esc(title)}</h3>${html}</section>`).join("")}</details>`);
@@ -696,11 +720,18 @@
   }
 
   function renderAreas() {
-    const wanted = ["all", ...Parse.DISTRICTS.map(([n]) => n), "Övrigt"];
-    if (els.area.options.length !== wanted.length) {
-      els.area.innerHTML = wanted.map((v) => `<option value="${esc(v)}">${v === "all" ? "Alla" : esc(v)}</option>`).join("");
+    if (!els.area.childElementCount) {
+      els.area.innerHTML = [...Parse.DISTRICTS.map(([n]) => n), "Övrigt"].map(v =>
+        `<label><input type="checkbox" value="${esc(v)}">${esc(v)}</label>`).join("");
     }
-    els.area.value = state.area;
+    const excluded = state.areaMode === "exclude";
+    const chosen = [...state.areas];
+    const prefix = excluded ? "Alla utom " : "";
+    $("areaLabel").textContent = !chosen.length ? "Alla områden" : prefix + (chosen.length === 1 ? chosen[0] : chosen.length + " områden");
+    $("areaLabel").title = chosen.length ? prefix + chosen.join(", ") : "Alla områden";
+    $("areaMenu").classList.toggle("filtered", !!chosen.length);
+    for (const b of $("areaMenu").querySelectorAll(".area-mode button")) b.setAttribute("aria-pressed", String(b.dataset.areas === state.areaMode));
+    for (const box of els.area.querySelectorAll("input")) box.checked = state.areas.has(box.value);
     els.search.value !== state.search && document.activeElement !== els.search && (els.search.value = state.search);
     els.sort.value = state.sort;
     els.pageSize.value = String(state.pageSize);
@@ -949,7 +980,8 @@
             <button type="button" data-sel="all" ${total && !allMarked ? "" : "disabled"}>Markera alla ${total.toLocaleString("sv-SE")} träffar</button>
             <button type="button" data-sel="street" ${marked || state.focusId ? "" : "disabled"} title="Markerar alla mätare på samma gata som de markerade (eller den valda mätaren), även de som inte syns i listan">Markera hela gatan</button>
             <button type="button" data-sel="excel-list" ${total ? "" : "disabled"}>Excel: hela listan (${total.toLocaleString("sv-SE")})</button>
-            ${marked ? `<button type="button" data-sel="worklist">Lägg i arbetslista (${marked})</button>
+            ${marked ? `<button type="button" data-sel="incident">${state.list === "confirmed" ? "Markera som lagad" : "Flytta till Läcka"} (${marked})…</button>
+            <button type="button" data-sel="worklist">Lägg i arbetslista (${marked})</button>
             <button type="button" data-sel="hide">${state.list === "hidden" ? "Visa igen" : "Göm"} (${marked})</button>
             <button type="button" data-sel="clear">Avmarkera</button>` : ""}
           </div>
@@ -1055,7 +1087,7 @@
     const markedMeters = [...state.marked].map((id) => state.byId.get(id)).filter(Boolean);
     const meters = [...new Map([...state.visible, ...markedMeters, ...(m ? [m] : [])].map((meter) => [meter.id, meter])).values()];
     const resultIds = [...new Set([...state.visible.map((meter) => meter.id), ...markedMeters.map((meter) => meter.id)])];
-    const key = `${mode}|${focusRequest}|${state.focusId}|${[...state.marked].join(",")}|${state.list}|${state.search}|${state.area}|${JSON.stringify(meters.map(MeterView.mapRevision))}`;
+    const key = `${mode}|${focusRequest}|${state.focusId}|${[...state.marked].join(",")}|${state.list}|${state.search}|${state.areaMode}|${[...state.areas]}|${JSON.stringify(meters.map(MeterView.mapRevision))}`;
     if (key === lastMapKey) return;
     lastMapKey = key;
     const run = ++mapRenderVersion;
@@ -1109,6 +1141,10 @@
   // Selecting a meter only updates the focus panel; the table is not rebuilt.
   function setFocus(id, { scroll = true, keepRow = null } = {}) {
     clearTimeout(focusTimer);
+    if (id && state.byId.has(id) && !inScope(state.byId.get(id), state.list)) {
+      toast("Mätaren ligger utanför urvalet. Kontrollera områdesfiltret eller fliken Läcka.");
+      return;
+    }
     if (id) state.chartHidden = false;
     const switchToMap = Boolean(id) && state.view !== "map";
     if (switchToMap) {
@@ -1150,7 +1186,7 @@
     let meters = 0;
     for (const m of state.meters) {
       const p = Engine.placeOf(m.address, m.area);
-      if (p && keys.has(p.streetKey)) { state.marked.add(m.id); meters++; }
+      if (p && keys.has(p.streetKey) && inScope(m, state.list)) { state.marked.add(m.id); meters++; }
     }
     return { meters, streets: keys.size };
   }
@@ -1171,13 +1207,19 @@
       }
       for (const key of DECISION_FIELDS) delete existing[key];
       const incident = type === "repaired" && ["leak", "repaired"].includes(before[id]?.type)
-        ? Object.fromEntries(["confirmedDate", "confirmedDateUncertain", "lineType", "mapMarks"].filter((k) => before[id][k] !== undefined).map((k) => [k, before[id][k]])) : {};
+        ? Object.fromEntries(["confirmedDate", "confirmedDateUncertain", "lineType", "mapMarks", "shutoffDate", "shutoffResult", "meterKind"].filter((k) => before[id][k] !== undefined).map((k) => [k, before[id][k]])) : {};
       // Automatisk bedömning är också ett beslut med tid: annars vinner ett
       // äldre beslut i en säkerhetskopia, i localStorage eller i facit.
       const next = type === "auto"
         ? (() => { delete existing.type; existing.at = now; existing.source = "fältbeslut"; return existing; })()
         : { ...existing, ...incident, ...fields, type, at: now, source: "fältbeslut", address: m?.address || existing.address, serial: m?.serial || existing.serial };
       if (type === "ignored") delete next.hidden;
+      if (type === "leak" || type === "repaired") {
+        if (ids.length > 1 && comment === undefined) next.shareNote = before[id]?.shareNote === true;
+        if (next.hidden) { next.hidden = false; next.visibilityUpdatedAt = now; }
+        state.marked.delete(id);
+        if (state.focusId === id && state.list === "confirmed" && type === "repaired") state.focusId = "";
+      }
       if (type !== "auto" && !next.notedDate && !["leak", "repaired"].includes(type)) next.notedDate = today();
       if (comment !== undefined) { next.comment = comment; next.commentAt = now; }
       state.labels[id] = next;
@@ -1185,7 +1227,7 @@
     undo = before;
     persist();
     reanalyze();
-    const label = type === "auto" ? "automatisk bedömning" : Engine.LABELS[type] || type;
+    const label = type === "leak" ? "Läcka" : type === "auto" ? "automatisk bedömning" : Engine.LABELS[type] || type;
     toast(`${ids.length} mätare → ${label}.`, true);
   }
 
@@ -1233,12 +1275,14 @@
     const meters = ids.map((id) => state.byId.get(id)).filter(Boolean);
     if (!meters.length) return;
     const first = meters[0];
-    const existing = state.labels[first.id] || {};
-    const mark = window.LeakMap?.markFor(first.id);
+    const bulk = meters.length > 1;
+    const existing = bulk ? {} : state.labels[first.id] || {};
+    const mark = bulk ? null : window.LeakMap?.markFor(first.id);
     els.decisionForm.dataset.ids = JSON.stringify(ids);
     els.decisionForm.dataset.type = type;
     els.decisionTarget.textContent = meters.length > 1 ? `${meters.length} markerade mätare – samma uppgifter sparas på alla` : first.address;
     els.decisionComment.value = existing.comment ?? existing.note ?? "";
+    els.decisionComment.placeholder = bulk ? "Lämna tomt för att behålla varje kommentar" : "Valfritt";
     els.decisionError.textContent = "";
     if (type === "leak") {
       els.decisionTitle.textContent = "Konstaterad läcka";
@@ -1253,7 +1297,7 @@
       els.decisionTitle.textContent = "Lagad";
       const distance = existing.distanceMeters ?? mark?.distanceFromMeter ?? "";
       els.decisionFields.innerHTML = `
-        <label class="stack">Datum konstaterad<input type="date" name="confirmedDate" value="${esc(existing.confirmedDate || "")}"></label>
+        <label class="stack">Datum konstaterad${bulk ? " (tomt behåller respektive datum)" : ""}<input type="date" name="confirmedDate" value="${esc(existing.confirmedDate || "")}"></label>
         <label class="check"><input type="checkbox" name="confirmedDateUncertain" ${existing.confirmedDateUncertain ? "checked" : ""}> Osäkert läckdatum</label>
         <label class="stack">Reparationsdatum<input type="date" name="repairedDate" required value="${esc(existing.repairedDate || today())}"></label>
         <fieldset class="inline"><legend>Ledning</legend>${["AV", "SV"].map((v) => `<label><input type="radio" name="lineType" value="${v}" ${existing.lineType === v ? "checked" : ""}> ${v === "AV" ? "AV · huvudledning" : "SV · servis"}</label>`).join("")}</fieldset>
@@ -1293,7 +1337,7 @@
       const distance = Parse.parseNumber(data.get("distanceMeters"));
       if (distance != null) fields.distanceMeters = distance;
       fields.distanceUncertain = data.get("distanceUncertain") === "on";
-      const mark = window.LeakMap?.markFor(ids[0]);
+      const mark = ids.length === 1 ? window.LeakMap?.markFor(ids[0]) : null;
       if (mark?.leak) fields.mapMarks = { valve: mark.valve || null, leak: mark.leak };
     }
     if (fields.confirmedDate && fields.shutoffDate && fields.shutoffDate < fields.confirmedDate) {
@@ -1303,7 +1347,18 @@
       els.decisionError.textContent = "Lagdatum kan inte ligga före läckdatum."; return;
     }
     if (type === "reset_baseline") fields.resetAfter = new Date().toISOString();
-    applyDecision(ids, type, fields, els.decisionComment.value.trim());
+    const comment = els.decisionComment.value.trim();
+    if (ids.length > 1 && type === "repaired" && !fields.confirmedDate) {
+      if (ids.some(id => state.labels[id]?.type === "leak" && state.labels[id].confirmedDate > fields.repairedDate)) {
+        els.decisionError.textContent = "Lagdatum ligger före ett av läckdatumen."; return;
+      }
+      delete fields.confirmedDate;
+      delete fields.confirmedDateUncertain;
+    }
+    if (ids.length > 1 && !comment && fields.shareNote) {
+      els.decisionError.textContent = "Skriv en gemensam kommentar för att dela den med AI."; return;
+    }
+    applyDecision(ids, type, fields, ids.length > 1 && !comment ? undefined : comment);
     els.decisionDialog.close();
   });
 
@@ -1803,6 +1858,14 @@
       toast(added.meters ? `${added.meters} mätare på ${added.streets} gata${added.streets > 1 ? "or" : ""} markerade. Välj Beslut → Nya mätare för att jämföra dem med gatans median.` : "Ingen gata hittades för den valda mätaren.");
     }
     if (act === "move") { openMenu([...state.marked], 0, 0, event.target.closest("button")); return; }
+    if (act === "incident") {
+      els.selection.querySelector(".selection-menu").open = false;
+      const repair = state.list === "confirmed";
+      const ids = [...state.marked].filter(id => (state.byId.get(id)?.category === "confirmed") === repair);
+      if (!ids.length) { toast("Redan registrerade läckor finns under Läcka."); return; }
+      decide(ids, repair ? "repaired" : "leak");
+      return;
+    }
     if (act === "worklist") { addToWorklist([...state.marked]); return; }
     if (act === "excel") { worklist.exportMeters([...state.marked], `${state.marked.size} markerade i listan`, { listName: listTitle() }); return; }
     if (act === "excel-list") { worklist.exportMeters(state.visible.map((m) => m.id), `hela listan ${listTitle()} (${state.visible.length} mätare, i den ordning listan visas)`, { listName: listTitle() }); return; }
@@ -1867,7 +1930,23 @@
     const index = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : current < 0 ? Math.max(0, buttons.findIndex(b => b.dataset.sortOption === state.sort)) : (current + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
     buttons[index].focus();
   });
-  els.area.addEventListener("change", () => { state.area = els.area.value; refreshSearch(); });
+  els.area.addEventListener("change", (event) => {
+    const box = event.target;
+    if (box.checked) state.areas.add(box.value); else state.areas.delete(box.value);
+    refreshSearch();
+  });
+  $("areaMenu").addEventListener("click", (event) => {
+    const action = event.target.closest("[data-areas]")?.dataset.areas;
+    if (!action) return;
+    if (action === "done" || action === "reset") {
+      $("areaMenu").open = false;
+      $("areaMenu").querySelector("summary").focus({ preventScroll: true });
+      if (action === "done") return;
+      state.areas.clear();
+      state.areaMode = "include";
+    } else state.areaMode = action;
+    refreshSearch();
+  });
   els.groupFilter.addEventListener("change", () => {
     state.excluded = new Set([...els.groupFilter.querySelectorAll("input:not(:checked)")].map((i) => i.value));
     refreshSearch();
@@ -1903,13 +1982,18 @@
     if (event.target.closest("[data-map-action='marked']")) view.fitMarked();
   });
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("areaMenu").open) {
+      $("areaMenu").open = false;
+      $("areaMenu").querySelector("summary").focus({ preventScroll: true });
+      return;
+    }
     if (event.key !== "Escape" || els.menu.hidden) return;
     // I en dialog stänger Esc först menyn; nästa Esc stänger dialogen.
     if (els.menu.parentElement !== document.body) event.preventDefault();
     closeMenu();
   });
 
-  window.LeakApp = { state, reanalyze, render, applyDecision, markStreets, openDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList };
+  window.LeakApp = { state, reanalyze, render, applyDecision, markStreets, openDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList, inArea, inSignalScope };
 
   // ---------------- start ----------------
   if (window.indexedDB && window.LeakStorage) showProfile();
