@@ -50,6 +50,7 @@ test('Two or three day intervals break both the large chart and sparkline', () =
   const m = meter(rows);
   assert.equal(Chart.buildSvg(m).svg.match(/<path d="([^"]*)" class="ch-line"/)[1].includes('L'), false);
   assert.equal(Chart.sparkline(m).match(/<path d="([^"]*)" class="sp-line"/)[1].includes('L'), false);
+  assert.equal(Chart.sparkline(m).match(/<circle /g).length, 3, 'All three isolated measurements remain visible');
 });
 
 test('Coverage uses unique calendar days including DST and reports no invented readings in an empty period', () => {

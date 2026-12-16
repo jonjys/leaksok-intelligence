@@ -10,6 +10,7 @@
   const LABEL_BACKUP_KEY = "leaksok-intelligence-labels";
   const PROFILE_KEY = "leaksok-intelligence-profile";
   const VIEW_KEY = "leaksok_workspace_view_v1";
+  const WIDE_LIST_KEY = "leaksok_wide_list_v1";
 
   // Inga verkliga mätare, adresser eller utfall i den publika koden. Beslut
   // som en äldre version lade in som "inbyggt facit" finns kvar i de profiler
@@ -93,6 +94,17 @@
   window.state = state; // read-only inspection in tests and the browser console
 
   const $ = (id) => document.getElementById(id);
+  const wideList = $("wideList");
+  function setWideList(wide) {
+    wideList.setAttribute("aria-pressed", String(wide));
+    document.body.classList.toggle("wide-list", wide);
+  }
+  try { setWideList(localStorage.getItem(WIDE_LIST_KEY) === "1"); } catch { /* standardbredd */ }
+  wideList.addEventListener("click", () => {
+    const wide = wideList.getAttribute("aria-pressed") !== "true";
+    setWideList(wide);
+    try { localStorage.setItem(WIDE_LIST_KEY, wide ? "1" : "0"); } catch { /* bara denna flik */ }
+  });
   const els = {
     rail: $("rail"), brief: $("brief"), rows: $("rows"), search: $("search"), sort: $("sort"), area: $("areaFilter"),
     groupFilter: $("groupFilter"), groupFilterCount: $("groupFilterCount"), selection: $("selectionBar"), pager: $("pager"),
@@ -749,7 +761,7 @@
       <td class="c-addr"><span class="addr-line"><button type="button" class="addr" data-act="focus">${esc(shortAddress(m))}</button>${copyButton(m)}</span><span class="sub">${esc(m.serial || m.id)} · ${esc(districtOf(m))}</span>${smartTags(m).length ? `<span class="smart-tags">${smartTags(m).map((i) => `<span class="tag smart-tag smart-${esc(i.group)}" title="${esc(i.text)}">${esc(i.tag)}</span>`).join("")}</span>` : ""}${tags.length ? `<span class="tags">${tags.join("")}</span>` : ""}</td>
       <td class="c-latest">${changeHtml(m)}${state.sort === "excelP" ? excelPHtml(m, true) : ""}${field ? `<span class="field-cue">${esc(field.reason)}</span>` : ""}</td>
       <td class="c-reason"><p class="summary">${esc(m.summary)}</p><p class="action">${esc(m.action)}</p></td>
-      <td class="c-spark" data-act="chart" title="Öppna graf">${Chart.sparkline(m, { width: state.sparkWidth || 120 })}</td>
+      <td class="c-spark"><button type="button" class="trend-preview" data-act="chart" aria-label="Öppna graf för ${esc(m.address)}" title="Brus de senaste 60 dagarna · öppna graf">${Chart.sparkline(m, { width: state.sparkWidth || 120 }) || "Saknar värde"}</button></td>
       <td class="c-menu"><button type="button" class="row-info" data-act="expand" aria-expanded="${expanded}" aria-label="${expanded ? "Dölj" : "Visa"} underlag" title="${expanded ? "Dölj" : "Visa"} underlag">i</button><button type="button" class="icon" data-act="menu" aria-label="Åtgärder för ${esc(m.address)}">⋯</button></td>
     </tr>${expanded ? `<tr class="detail-row" data-detail="${esc(m.id)}"><td colspan="7">${detailHtml(m)}</td></tr>` : ""}`;
   }

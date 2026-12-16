@@ -232,3 +232,122 @@ dialog .eyebrow, .eyebrow { color: var(--red); font-weight: 900; }
 .smart-chip.chip-kamstrup b { color: var(--blue); }
 .smart-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .smart-tags .tag { font-size: 10.5px; padding: 2px 7px; border-radius: 5px; text-transform: uppercase; letter-spacing: .3px; }
+
+/* Vattenanalys: ge signalerna färg, håll arbetsytan ljus. */
+#wideList { display: none; }
+.trend-preview {
+  display: block; width: 100%; padding: 0; min-height: 34px;
+  color: #506477; font-size: 11px; background: transparent; border: 0;
+  border-radius: 6px; cursor: zoom-in; box-shadow: none;
+}
+.trend-preview:hover { background: #e4f3f5; }
+.trend-preview svg.spark { display: block; width: 100%; height: 34px; }
+.trend-preview .sp-line { stroke: #087c86; stroke-width: 1.65; stroke-linejoin: round; }
+.trend-preview .sp-point { fill: #087c86; }
+.trend-preview .sp-last { fill: #075764; }
+.trend-preview .sp-gap { fill: #e2eaf0; opacity: .48; }
+
+@media (min-width: 761px) {
+  body {
+    --paper: #eff4f7; --paper-2: #e6eef3; --paper-3: #f7fafc;
+    --canvas: var(--paper); --bg: var(--paper); --surface-2: var(--paper-3);
+    --hair: #d7e2ea; --line: var(--hair); --line-strong: #becfd9;
+    --mute: #4a6375; --muted: var(--mute); --sea: #006a70;
+    --studio-shadow: 0 2px 6px #12354a09;
+  }
+  .topbar, .topbar.is-scrolled {
+    background: white; color: var(--ink); box-shadow: 0 1px 0 var(--hair);
+  }
+  .brand h1 { color: #112e42; }
+  .brand-mark { color: var(--sea); }
+  .brand-caption { color: #40667b; text-transform: uppercase; font-size: 10px; }
+  .top-actions .view-toggle { background: var(--paper); border-color: var(--hair); }
+  .top-actions .view-toggle button { color: #3a5667; }
+  .top-actions > .secondary, .topbar #infoMenu > summary,
+  .topbar #infoMenu > summary::after { color: #18374a; border-color: var(--hair); }
+  .topbar .secondary:hover, .topbar #infoMenu > summary:hover,
+  .top-actions .view-toggle button:hover { color: #00585e; background: #e7f6f5; border-color: #9ccccc; }
+  .top-actions #worklistCount { color: #005b60; background: #d5f1ee; }
+  .top-actions .view-toggle button[aria-pressed=true],
+  .top-actions #pickFiles { background: var(--sea); border-color: var(--sea); color: white; box-shadow: none; }
+  .top-actions #pickFiles:hover { background: #024e54; border-color: #024e54; }
+
+  #rail { background: white; border-color: var(--hair); box-shadow: var(--studio-shadow); }
+  #rail::before { font-size: 10px; color: var(--muted); }
+  #rail button, #rail .rail-more > summary { color: #233f54; width: 100%; }
+  #rail .rail-icon, #rail button b { color: #486679; }
+  #rail button:hover, #rail .rail-more > summary:hover { background: #eef6f8; }
+  #rail button[aria-pressed=true] { background: var(--sea); color: white; border-color: transparent; }
+  #rail button[aria-pressed=true] :is(b,.rail-icon) { color: white; }
+  #rail .rail-more { border-color: var(--hair); }
+
+  #brief .brief-stats button {
+    --stripe: #3174b6; --tint: #eaf3ff;
+    border: 0; border-left: 4px solid var(--stripe); color: #294354;
+    background: var(--tint); text-transform: none; letter-spacing: 0; box-shadow: none;
+  }
+  #brief .brief-stats button[data-list=dispatch] { --stripe: #ce3738; --tint: #ffefee; }
+  #brief .brief-stats button:is([data-list=today],[data-list=fresh]) { --stripe: #d68908; --tint: #fff5dd; }
+  #brief .brief-stats button b { color: #112e42; }
+  #brief .brief-stats button:is([aria-pressed=true],:hover) {
+    outline: 1px solid var(--stripe); outline-offset: -1px;
+  }
+  #brief .daily-tile { background: #e7f6f4; border-color: #cae8e4; box-shadow: none; }
+  #brief .daily-tile b { color: #094d51; }
+  #brief .daily-tile small { color: #285d63; }
+  #brief .daily-tile button { border-color: #b6dcd8; color: #075e64; }
+  #brief .daily-tile button:hover { background: white; border-color: var(--sea); }
+  .meter-search #search { background-color: white; font-size: 15px; }
+  input[type=checkbox] { accent-color: var(--sea); }
+}
+
+@media (min-width: 1200px) {
+  .layout { grid-template-columns: 176px minmax(0,1fr); gap: 12px; padding: 12px; }
+  #rail { width: 176px; max-height: calc(100dvh - 94px); overflow: auto; scrollbar-width: thin; }
+  #rail .rail-lists { min-width: 0; }
+  #rail button, #rail .rail-more > summary { font-size: 13px; padding: 9px 5px; }
+  #rail button b { font-size: 12px; font-variant-numeric: tabular-nums; }
+  #brief .brief-stats button {
+    display: flex; flex-direction: row; align-items: center; gap: 9px;
+    min-height: 48px; padding: 6px 9px; font-size: 12px; line-height: 1.2;
+  }
+  #brief .brief-stats button b { font-size: 22px; margin: 0; }
+  #brief .daily-tile { min-height: 48px; padding: 6px 10px; }
+  #brief .self-check { padding-block: 4px; }
+  body.has-focus .workspace { grid-template-columns: clamp(350px,27vw,432px) minmax(0,1fr); }
+  body.has-focus .meters tr.row {
+    grid-template-columns: 18px minmax(0,1fr) clamp(36px,4vw,86px) 56px;
+    grid-template-areas: "check addr addr menu" "check status spark spark" "check latest spark spark";
+    gap: 2px 6px; padding: 8px 10px;
+  }
+  body.has-focus .meters tr.row td.c-spark {
+    grid-area: spark; display: block; min-width: 0; width: auto;
+    align-self: center; justify-self: stretch; padding: 0;
+  }
+  body.has-focus .meters .addr, .meters .addr { font-size: 15px; }
+  body.has-focus .meters .pill { font-size: 11px; }
+  body.has-focus .meters tr.row.is-focus {
+    background: #e2f5f2; box-shadow: inset 0 0 0 1px #5ab3ac;
+  }
+  body.has-focus .focus-head b { font-size: 15px; }
+  body.has-focus .focus.no-meter .focus-head > div:first-child {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  }
+}
+@media (min-width: 1600px) {
+  body.has-focus .workspace { grid-template-columns: min(30vw,760px) minmax(0,1fr); }
+  body.has-focus #wideList { display: inline-flex; gap: 7px; align-items: center; }
+  body.has-focus #wideList[aria-pressed=true] { color: #00585e; background: #dbf3ee; border-color: #77bab7; }
+  body.has-focus.wide-list .workspace { grid-template-columns: 46% minmax(0,1fr); }
+  body.has-focus.wide-list .focus:not(.no-meter):not(.chart-hidden) .focus-grid {
+    grid-template-columns: minmax(0,1fr) minmax(300px,42%);
+  }
+  body.has-focus .meters tr.row {
+    grid-template-columns: 20px minmax(0,1fr) clamp(75px,6vw,120px) 56px;
+  }
+  body.has-focus .c-latest .date, body.has-focus .c-latest > .chg,
+  body.has-focus .selection-bar p, #mapLegend .map-legend-chip { font-size: 13px; }
+  body.has-focus .c-latest .val { font-size: 21px; }
+  #brief .brief-stats button { font-size: 14px; padding-inline: 14px; }
+  #brief .brief-stats button b { font-size: 25px; }
+}

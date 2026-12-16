@@ -288,9 +288,14 @@
     const max = Math.max(5, ...pts.map((p) => p.value)) * 1.1;
     const x = (d) => 2 + ((d - start) / (end - start || 1)) * (width - 6);
     const y = (v) => height - 3 - (v / max) * (height - 6);
-    let d = "", shade = "";
+    let d = "", shade = "", isolated = "";
     pts.forEach((p, i) => {
       const joined = i > 0 && History.calendarDays(pts[i - 1].date, p.date) <= 1;
+      // An SVG move without a line is invisible. Keep solitary readings
+      // visible as dots without drawing through gaps. The last has its own dot.
+      if (!joined && i + 1 < pts.length && History.calendarDays(p.date, pts[i + 1].date) > 1) {
+        isolated += `<circle cx="${x(p.date).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="1.8" class="sp-point"/>`;
+      }
       if (i > 0 && !joined) shade += `<rect x="${x(pts[i - 1].date).toFixed(1)}" y="2" width="${Math.max(1, x(p.date) - x(pts[i - 1].date)).toFixed(1)}" height="${height - 4}" class="sp-gap"/>`;
       d += `${joined ? "L" : "M"}${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`;
     });
@@ -307,7 +312,7 @@
       }
       add();
     }
-    return `<svg class="spark" viewBox="0 0 ${width} ${height}" aria-hidden="true">${shade}${refLine}<path d="${d}" class="sp-line"/><circle cx="${x(last.date).toFixed(1)}" cy="${y(last.value).toFixed(1)}" r="2.6" class="sp-last"/></svg>`;
+    return `<svg class="spark" viewBox="0 0 ${width} ${height}" aria-hidden="true">${shade}${refLine}<path d="${d}" class="sp-line"/>${isolated}<circle cx="${x(last.date).toFixed(1)}" cy="${y(last.value).toFixed(1)}" r="2.6" class="sp-last"/></svg>`;
   }
 
   return { buildSvg, render, sparkline, compareText };
