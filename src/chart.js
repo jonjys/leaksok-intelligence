@@ -90,25 +90,30 @@
     }
     // Missing data: gaps between readings and time since the last reading.
     const gapLimit = 1;
+    // Helger är inte luckor: bara mån–fre som saknas räknas. Korta luckor ritas som förmodad linje, långa som grått fält.
+    const missingWork = (a, b) => History.workdaysBetween(a, b);
+    const isGap = (a, b) => missingWork(a, b) > 0;
+    const PRESUME_MAX = 21; // kalenderdagar; längre luckor gissas inte
+    const presumed = (a, b) => isGap(a, b) && History.calendarDays(a, b) <= PRESUME_MAX;
     const missingBand = (from, to, label, title) => {
       const x0 = Math.max(left, xOf(from)), x1 = Math.min(right, xOf(to));
       if (x1 <= x0) return;
       parts.push(`<rect x="${x0.toFixed(1)}" y="${top}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${bottom - top}" class="ch-gap"><title>${esc(title)}</title></rect>`);
       if (x1 - x0 > 100) parts.push(`<text x="${((x0 + x1) / 2).toFixed(1)}" y="${top + 12}" text-anchor="middle" class="ch-gap-label">${esc(label)}</text>`);
     };
-    if (visible.length && History.calendarDays(start, visible[0].date) > 0) missingBand(start, visible[0].date, "saknas i importen", "Avläsningar saknas i appens importunderlag före första punkten i perioden; Kamstrup kan ha fler värden.");
+    if (visible.length && History.workdaysBetween(new Date(start.getTime() - DAY), visible[0].date) > 0 && History.calendarDays(start, visible[0].date) > 0) missingBand(start, visible[0].date, "saknas i importen", "Avläsningar saknas i appens importunderlag före första punkten i perioden; Kamstrup kan ha fler värden.");
     for (let i = 1; i < visible.length; i++) {
-      const gap = History.calendarDays(visible[i - 1].date, visible[i].date);
-      if (gap > gapLimit) {
-        missingBand(visible[i - 1].date, visible[i].date, "saknas i importen", `Lucka i importunderlaget mellan ${Engine.fmtDate(visible[i - 1].date)} och ${Engine.fmtDate(visible[i].date)}: ${gap - 1} mellanliggande dagar saknas. Kamstrup kan ha fler historiska värden.`);
+      const gap = missingWork(visible[i - 1].date, visible[i].date);
+      if (gap > 0 && !presumed(visible[i - 1].date, visible[i].date)) {
+        missingBand(visible[i - 1].date, visible[i].date, "saknas i importen", `Lucka i importunderlaget mellan ${Engine.fmtDate(visible[i - 1].date)} och ${Engine.fmtDate(visible[i].date)}: ${gap} arbetsdagar saknas. Kamstrup kan ha fler historiska värden.`);
       }
     }
     const lastPoint = visible[visible.length - 1] || all[all.length - 1];
-    const staleDays = History.calendarDays(lastPoint.date, end);
+    const staleDays = missingWork(lastPoint.date, new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1));
     if (staleDays >= 1) {
       const x0 = Math.max(left, xOf(lastPoint.date));
-      parts.push(`<rect x="${x0.toFixed(1)}" y="${top}" width="${Math.max(1, right - x0).toFixed(1)}" height="${bottom - top}" class="ch-stale"><title>Ingen ny avläsning i importen ${esc(Engine.fmtDate(lastPoint.date))}–${esc(Engine.fmtDate(end))} (${staleDays} dagar)</title></rect>`);
-      if (right - x0 > 90) parts.push(`<text x="${(right - 4).toFixed(1)}" y="${top + 12}" text-anchor="end" class="ch-gap-label">ingen ny importerad punkt · ${staleDays} d</text>`);
+      parts.push(`<rect x="${x0.toFixed(1)}" y="${top}" width="${Math.max(1, right - x0).toFixed(1)}" height="${bottom - top}" class="ch-stale"><title>Ingen ny avläsning i importen ${esc(Engine.fmtDate(lastPoint.date))}–${esc(Engine.fmtDate(end))} (${staleDays} arbetsdagar)</title></rect>`);
+      if (right - x0 > 90) parts.push(`<text x="${(right - 4).toFixed(1)}" y="${top + 12}" text-anchor="end" class="ch-gap-label">ingen ny importerad punkt · ${staleDays} arbetsdagar</text>`);
     }
     // Reference levels with their periods.
     const line = (from, to, level, cls, label) => {
@@ -118,7 +123,7 @@
       const runs = [];
       for (const p of inPeriod) {
         const last = runs.at(-1);
-        if (!last || History.calendarDays(last.at(-1).date, p.date) > gapLimit) runs.push([p]); else last.push(p);
+        if (!last || isGap(last.at(-1).date, p.date)) runs.push([p]); else last.push(p);
       }
       for (const run of runs) {
         const a = xOf(run[0].date), b = Math.min(right, Math.max(a + 4, xOf(run.at(-1).date)));
@@ -139,10 +144,12 @@
       if (f.type === "level_shift") line(f.now.from, f.now.to, f.now.level, "ch-now", `nu ${num(f.now.level)} (${Engine.fmtPeriod(f.now.from, f.now.to)})`);
     }
     // Readings: line only between readings without a data gap.
-    let path = "";
+    let path = "", guess = "";
     visible.forEach((p, i) => {
-      const joined = i > 0 && History.calendarDays(visible[i - 1].date, p.date) <= gapLimit;
+      const prev = visible[i - 1];
+      const joined = i > 0 && !isGap(prev.date, p.date);
       path += `${joined ? "L" : "M"}${xOf(p.date).toFixed(1)},${yOf(p.value).toFixed(1)}`;
+      if (i > 0 && presumed(prev.date, p.date)) guess += `M${xOf(prev.date).toFixed(1)},${yOf(prev.value).toFixed(1)}L${xOf(p.date).toFixed(1)},${yOf(p.value).toFixed(1)}`;
     });
     // Nya mätare på gatan: gemensam median per dag som streckad linje.
     if (groupSeries.length > 1) {
@@ -160,11 +167,12 @@
     let area = "", run = [];
     const flush = () => { if (run.length > 1) area += `M${run[0].x.toFixed(1)},${bottom}${run.map((q) => `L${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("")}L${run[run.length - 1].x.toFixed(1)},${bottom}Z`; run = []; };
     visible.forEach((p, i) => {
-      if (i > 0 && History.calendarDays(visible[i - 1].date, p.date) > gapLimit) flush();
+      if (i > 0 && isGap(visible[i - 1].date, p.date)) flush();
       run.push({ x: xOf(p.date), y: yOf(p.value) });
     });
     flush();
     if (area) parts.push(`<defs><linearGradient id="ch-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b6f8a" stop-opacity=".26"/><stop offset="1" stop-color="#1b6f8a" stop-opacity="0"/></linearGradient></defs><path d="${area}" class="ch-area" fill="url(#ch-fade)"/>`);
+    if (guess) parts.push(`<path d="${guess}" class="ch-presumed"><title>Förmodad kurva över en lucka i importen – inga uppmätta värden här</title></path>`);
     parts.push(`<path d="${path}" class="ch-line" pathLength="1"/>`);
     const r = visible.length > 120 ? 1.6 : visible.length > 60 ? 2.2 : 3;
     visible.forEach((p, i) => {
@@ -208,9 +216,9 @@
       const ref = meter.finding?.ref;
       const referenceNote = meter.finding?.type === "trend" ? " Trendlinjen är en beräkning från importerade punkter, inte uppmätta värden under luckorna."
         : Number.isFinite(ref?.level) ? ` Median ${num(ref.level)} (${ref.n} avläsningsdagar, ${Engine.fmtDate(ref.from, true)}–${Engine.fmtDate(ref.to, true)}) är ett räknat jämförelsemått, inte mellanliggande avläsningar.` : "";
-      container.querySelector(".ch-coverage-short").textContent = `${covered.readingDays} avläsningsdagar / ${covered.expectedDays} dagar${covered.missingDays ? ` · ${covered.missingDays} saknas i importen` : ""}`;
-      container.querySelector(".ch-coverage-explanation").textContent = `Vald period visar de avläsningar som finns i appens importer.${covered.missingDays ? ` ${covered.missingDays} dagar saknar importerade värden; Kamstrup kan ha fler.` : ""}${referenceNote}`;
-      container.querySelector(".ch-coverage").dataset.state = covered.missingDays ? "warning" : "ready";
+      container.querySelector(".ch-coverage-short").textContent = `${covered.workdayReadings} avläsningsdagar / ${covered.expectedWorkdays} arbetsdagar${covered.missingWorkdays ? ` · ${covered.missingWorkdays} saknas i importen` : ""}`;
+      container.querySelector(".ch-coverage-explanation").textContent = `Vald period visar de avläsningar som finns i appens importer.${covered.missingWorkdays ? ` ${covered.missingWorkdays} arbetsdagar (mån–fre) saknar importerade värden; Kamstrup kan ha fler. Helger räknas inte. Streckad linje är en förmodad kurva över korta luckor, inte uppmätta värden.` : " Helger räknas inte som saknade."}${referenceNote}`;
+      container.querySelector(".ch-coverage").dataset.state = covered.missingWorkdays ? "warning" : "ready";
       state.points = built.points;
       state.size = `${width}x${height}`;
     };
@@ -290,24 +298,24 @@
     const y = (v) => height - 3 - (v / max) * (height - 6);
     let d = "", shade = "", isolated = "";
     pts.forEach((p, i) => {
-      const joined = i > 0 && History.calendarDays(pts[i - 1].date, p.date) <= 1;
+      const joined = i > 0 && !History.workdaysBetween(pts[i - 1].date, p.date);
       // An SVG move without a line is invisible. Keep solitary readings
       // visible as dots without drawing through gaps. The last has its own dot.
-      if (!joined && i + 1 < pts.length && History.calendarDays(p.date, pts[i + 1].date) > 1) {
+      if (!joined && i + 1 < pts.length && History.workdaysBetween(p.date, pts[i + 1].date) > 0) {
         isolated += `<circle cx="${x(p.date).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="1.8" class="sp-point"/>`;
       }
       if (i > 0 && !joined) shade += `<rect x="${x(pts[i - 1].date).toFixed(1)}" y="2" width="${Math.max(1, x(p.date) - x(pts[i - 1].date)).toFixed(1)}" height="${height - 4}" class="sp-gap"/>`;
       d += `${joined ? "L" : "M"}${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`;
     });
     const last = pts[pts.length - 1];
-    if (History.calendarDays(last.date, end) >= 2) shade += `<rect x="${x(last.date).toFixed(1)}" y="2" width="${Math.max(1, width - 2 - x(last.date)).toFixed(1)}" height="${height - 4}" class="sp-stale"/>`;
+    if (History.workdaysBetween(last.date, new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1)) >= 1) shade += `<rect x="${x(last.date).toFixed(1)}" y="2" width="${Math.max(1, width - 2 - x(last.date)).toFixed(1)}" height="${height - 4}" class="sp-stale"/>`;
     const ref = meter.finding?.ref;
     let refLine = "";
     if (ref && Number.isFinite(ref.level)) {
       let first = null, last = null;
       const add = () => { if (first) refLine += `<line x1="${x(first.date).toFixed(1)}" x2="${Math.min(width - 2, Math.max(x(first.date) + 2, x(last.date))).toFixed(1)}" y1="${y(ref.level).toFixed(1)}" y2="${y(ref.level).toFixed(1)}" class="sp-ref"/>`; };
       for (const p of pts.filter(p => p.date >= ref.from && p.date <= ref.to)) {
-        if (last && History.calendarDays(last.date, p.date) > 1) { add(); first = null; }
+        if (last && History.workdaysBetween(last.date, p.date) > 0) { add(); first = null; }
         first ||= p; last = p;
       }
       add();

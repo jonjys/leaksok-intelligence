@@ -12,6 +12,7 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 .focus-chart, .ch-stage { border-radius: 10px; }
 
 /* Graf: tydligare linje, mjukt färgfält och lugnare rutnät. */
+.ch-presumed { fill: none; stroke: #14627d; stroke-width: 1.6; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .7; }
 .ch-line { stroke: #14627d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ch-dot { fill: #14627d; }
 .ch-grid { stroke: #e8edf2; stroke-dasharray: 2 4; }
