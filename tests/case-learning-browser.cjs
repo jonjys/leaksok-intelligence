@@ -25,6 +25,7 @@ const {buildDailyExports,toCsv} = require('./fixtures/synthetic-exports.js');
     await page.evaluate(()=>LeakApp.setFocus('90000001',{scroll:false}));
     await page.locator('#focusMenu').click();await page.locator('#contextMenu [data-decision="leak"]').click();
     await page.locator('[name="confirmedDate"]').fill('2026-09-08');
+    await page.evaluate(() => document.querySelectorAll('#decisionFields .more-fields').forEach((d) => { d.open = true; }));
     await page.locator('[name="repairedDate"]').fill('2026-09-14');
     await page.locator('[name="lineType"][value="AV"]').check();await page.locator('#decisionSave').click();
     await page.waitForFunction(()=>state.leakCases[0]?.profiles.filter(p=>p.validated).length===2);

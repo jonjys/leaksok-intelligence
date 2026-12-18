@@ -20,18 +20,35 @@ function analyzed(values, start = "2026-09-01") {
 }
 const segments = (svg) => (svg.match(/class="ch-line"/) ? svg.match(/<path d="([^"]*)" class="ch-line"/)[1].split("M").filter(Boolean).length : 0);
 
-test("ingen kurva dras genom dataluckor", () => {
+test("uppmätt kurva dras inte genom dataluckor – en kort lucka får streckad förmodad linje", () => {
   const m = analyzed([5, 5, 5, 5, ...Array(10).fill(null), 10, 10, 10]);
   const { svg } = Chart.buildSvg(m, { width: 600, height: 240 });
-  assert.equal(segments(svg), 2, "Two separate segments around the gap");
-  assert.match(svg, /class="ch-gap"><title>Lucka i importunderlaget mellan 4 sep och 15 sep: 10 mellanliggande dagar/);
+  assert.equal(segments(svg), 2, "Two separate measured segments around the gap");
+  assert.match(svg, /class="ch-presumed"><title>Förmodad kurva/);
+  assert.doesNotMatch(svg, /class="ch-gap"/, "short gap is bridged by a dashed guess, not a grey field");
   assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+});
+
+test("en lång lucka gissas inte – grått fält, ingen förmodad linje", () => {
+  const m = analyzed([5, 5, 5, 5, ...Array(30).fill(null), 10, 10, 10]);
+  const { svg } = Chart.buildSvg(m, { width: 600, height: 240 });
+  assert.match(svg, /class="ch-gap"><title>Lucka i importunderlaget mellan 4 sep och 5 okt: \d+ arbetsdagar saknas/);
+  assert.doesNotMatch(svg, /ch-presumed/);
+});
+
+test("helger räknas inte som luckor (fre → mån)", () => {
+  // 2026-09-04 är fredag; måndag 7 sep.
+  const m = analyzed([5, 6, 5, 6, null, null, 5, 6], "2026-09-01");
+  const { svg, coverage } = Chart.buildSvg(m, { width: 600, height: 240 });
+  assert.equal(segments(svg), 1, "Fri→Mån is one unbroken line");
+  assert.doesNotMatch(svg, /ch-presumed|class="ch-gap"/);
+  assert.equal(coverage.missingWorkdays, 0);
 });
 
 test("tid efter senaste avläsning visas som saknat underlag", () => {
   const m = analyzed([5, 6, 5, 6, 5, { value: 5, readDay: 4 }, { value: 5, readDay: 4 }, { value: 5, readDay: 4 }]);
   const { svg } = Chart.buildSvg(m, { width: 600, height: 240 });
-  assert.match(svg, /class="ch-stale"><title>Ingen ny avläsning i importen 5 sep–8 sep \(3 dagar\)/);
+  assert.match(svg, /class="ch-stale"><title>Ingen ny avläsning i importen 5 sep–8 sep \(2 arbetsdagar\)/);
   const dots = svg.match(/class="ch-dot/g).length;
   assert.equal(dots, 5, "Re-exported readings are not drawn as new points");
 });

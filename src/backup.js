@@ -25,7 +25,7 @@
   function mergeLabel(current, incoming) {
     if (!current) return incoming;
     const result = { ...(time(incoming.at) >= time(current.at) ? incoming : current) };
-    for (const [dateKey, fields] of [["commentAt", ["comment", "commentAt"]], ["visibilityUpdatedAt", ["hidden", "visibilityUpdatedAt"]]]) {
+    for (const [dateKey, fields] of [["commentAt", ["comment", "commentAt"]], ["visibilityUpdatedAt", ["hidden", "visibilityUpdatedAt", "hiddenUntil", "hiddenUntilChange"]]]) {
       const winner = time(incoming[dateKey] || incoming.at) >= time(current[dateKey] || current.at) ? incoming : current;
       // The chosen decision may not carry the most recently edited comment
       // or visibility. Compare these edits separately rather than discarding them.

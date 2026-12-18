@@ -12,6 +12,7 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 .focus-chart, .ch-stage { border-radius: 10px; }
 
 /* Graf: tydligare linje, mjukt färgfält och lugnare rutnät. */
+.ch-presumed { fill: none; stroke: #14627d; stroke-width: 1.6; stroke-dasharray: 2 5; stroke-linecap: round; opacity: .7; }
 .ch-line { stroke: #14627d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ch-dot { fill: #14627d; }
 .ch-grid { stroke: #e8edf2; stroke-dasharray: 2 4; }
@@ -95,3 +96,60 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
   #aiDialog[open], #rulesDialog[open], #worklistDialog[open] { padding: 0 12px 40px; }
   #aiDialog[open] > .dialog-head, #rulesDialog[open] > .dialog-head, #worklistDialog[open] > .dialog-head { margin: 0 -12px 10px; padding: 10px 12px; }
 }
+
+/* ---------- Högerklicksmeny: grupperad (Spara i / Flytta till / Göm) ---------- */
+.context-menu { min-width: 262px; padding: 8px; border-radius: 14px; box-shadow: 0 18px 48px rgba(15, 30, 45, .22), 0 2px 6px rgba(15, 30, 45, .08); animation: menu-in 120ms ease-out; transform-origin: top left; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .context-menu { animation: none; } }
+.context-menu .menu-title { font-size: 14px; padding: 6px 10px 8px; }
+.context-menu .menu-sub { display: flex; gap: 6px; align-items: baseline; margin-top: 6px; padding: 10px 10px 3px; border-top: 1px solid var(--line); font-size: 11px; letter-spacing: .09em; }
+.context-menu .menu-title + .menu-sub, .context-menu button + .menu-sub:first-of-type { margin-top: 2px; }
+.context-menu .menu-note { text-transform: none; letter-spacing: 0; color: var(--accent); font-weight: 700; }
+.context-menu button[role="menuitem"] { display: flex; align-items: center; gap: 10px; min-height: 36px; font-weight: 600; }
+.context-menu button[role="menuitem"] i { flex: 0 0 18px; text-align: center; font-style: normal; color: var(--accent); font-size: 14px; }
+.context-menu .menu-decisions { border-top: 0; margin-top: 0; }
+.context-menu .menu-decisions summary { padding: 7px 10px; font-size: 13px; }
+@media (max-width: 760px) { .context-menu button[role="menuitem"], .context-menu .menu-decisions summary { min-height: 44px; display: flex; align-items: center; } .sel-actions .wide-only { display: none; } }
+
+/* ---------- Rutt-dialog ---------- */
+.route-dialog { width: min(920px, calc(100vw - 24px)); }
+.route-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
+.route-stats > div { background: var(--surface-2, #f3f6f9); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: grid; }
+.route-stats b { font-size: 20px; line-height: 1.2; }
+.route-stats span { font-size: 12px; color: var(--muted); }
+.route-stats .good b { color: #1f7a3d; }
+.route-map { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f7f9fb; }
+.route-map svg { display: block; width: 100%; height: auto; }
+.route-start { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
+.route-start button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 700; }
+.route-stops { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; max-height: 38vh; overflow: auto; }
+.route-stops li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
+.route-stops li.no-pos { background: #fff7e8; }
+.route-stops .sub { display: block; color: var(--muted); font-size: 12px; }
+.route-n { width: 26px; height: 26px; border-radius: 50%; background: #14627d; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.route-links, .route-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.route-links .button { text-decoration: none; display: inline-flex; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+
+/* ---------- Läcka/Lagad: datum + SV/AV först, resten under "Fler detaljer" ---------- */
+.line-choice { border: 0; padding: 0; margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.line-choice legend { font-weight: 700; padding: 0 0 6px; }
+.line-opt { flex: 1 1 110px; position: relative; }
+.line-opt input { position: absolute; opacity: 0; inset: 0; }
+.line-opt span { pointer-events: none; display: grid; place-items: center; gap: 2px; min-height: 58px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
+.line-opt span b { font-size: 20px; }
+.line-opt span small { font-size: 12px; color: var(--muted); }
+.line-opt input:checked + span { border-color: var(--accent); background: var(--accent-soft); }
+.line-opt input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.line-opt:active span { transform: scale(.98); }
+.more-fields { margin: 12px 0 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.more-fields > summary { cursor: pointer; font-weight: 700; color: var(--accent); padding: 6px 0; }
+.more-fields[open] > summary { margin-bottom: 8px; }
+
+/* ---------- Tydlig sida: vilken lista, hur många, vad den innehåller ---------- */
+.page-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.brief-heading h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.page-count { font-size: .55em; font-weight: 800; letter-spacing: 0; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.page-hint { margin: 0 0 4px; font-size: 13.5px; line-height: 1.35; color: var(--muted); max-width: 62ch; }
+body.has-focus .page-hint, body.has-focus .page-eyebrow { display: none; }
+@media (max-width: 760px) { .page-hint { font-size: 12.5px; } }
+.route-stops .why { display: block; font-size: 12px; color: #42515f; margin-top: 2px; max-width: 70ch; }
