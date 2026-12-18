@@ -32,6 +32,7 @@
     { group: true, key: "repaired_curve", label: "Lagade enligt kurvan", test: (m) => Boolean(m.repairs?.last), hint: "Förhöjd nivå som hållit i veckor och gått tillbaka. Kurvan visar ingen orsak: lagning, avstängning och ändrad förbrukning ser lika ut", more: true },
     { group: true, key: "stopped", label: "Slutat skicka", test: (m) => hasInsight(m, "stopped"), hint: "Ingen ny avläsning på 2–13 dagar", more: true },
     { group: true, key: "like_leak", label: "Liknar registrerade läckor", test: (m) => hasInsight(m, "like_known_leak"), hint: "Pågående ökning av ungefär samma storlek som dina registrerade läckor. Likhet i storlek är inget bevis", more: true },
+    { group: true, key: "old_street", label: "Gamla mätare vid stigande gata", test: (m) => hasInsight(m, "old_meter_street"), hint: "Gamla mätare utan läcksignal på en gata där grannarna stiger. Läckan syns bara hos grannarna", more: true },
     { group: true, key: "new_outlier", label: "Nya mätare som avviker", test: (m) => hasInsight(m, "new_group_outlier"), hint: "Nya mätare på en gata som ligger tydligt över gatans median. Egen historik saknas, så gatans median är referensen", more: true },
     { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak", "repair_reopened"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
     { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
@@ -695,12 +696,12 @@
     const areaSignals = state.areaSignals.filter(inSignalScope);
     const pooledGroups = findings.filter((f) => f.type !== "single_source");
     const pooledSingles = findings.filter((f) => f.type === "single_source").length;
-    const smartLists = state.insights ? ["growing", "quieted", "stopped", "slow", "not_leak", "kamstrup", "new_outlier", "like_leak"].map((key) => [key, state.meters.filter((m) => inList(m, key)).length]).filter(([, n]) => n) : [];
+    const smartLists = state.insights ? ["growing", "quieted", "stopped", "slow", "not_leak", "kamstrup", "new_outlier", "like_leak", "old_street"].map((key) => [key, state.meters.filter((m) => inList(m, key)).length]).filter(([, n]) => n) : [];
     if (pooledGroups.length || pooledSingles || areaSignals.length || smartLists.length) {
       const label = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring" };
       const topPooled = pooledGroups[0], topArea = areaSignals[0];
       const areaPreview = topArea ? topArea.stats ? `${Engine.fmtSigned(topArea.stats.medianDelta)} i nivå · ${topArea.stats.medianPct == null ? "referens 0" : Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser` : topArea.anchorAddress : "";
-      const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup", "new_outlier", "like_leak"].includes(k)).reduce((n, [, v]) => n + v, 0);
+      const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup", "new_outlier", "like_leak", "old_street"].includes(k)).reduce((n, [, v]) => n + v, 0);
       const parts = [
         smartLists.length ? `Smart koll${smartCount ? ` · ${smartCount}` : ""}` : "",
         pooledGroups.length || pooledSingles ? `Gemensamma ökningar · ${pooledGroups.length}${pooledSingles ? ` · ${pooledSingles} enskilda (SV?)` : ""}` : "",
@@ -1244,6 +1245,21 @@
     toast(`${ids.length} mätare → ${label}.`, true);
   }
 
+  // Gammal mätare utan läcksignal (t.ex. en gammal bland nya på en gata): läckor syns bara hos grannarna.
+  const isOldMeter = (m) => state.labels[m.id]?.oldMeter === true || state.labels[m.id]?.meterKind === "old_nodetector";
+  function setOldMeter(ids, value) {
+    const before = Object.fromEntries(ids.map((id) => [id, state.labels[id] ? structuredClone(state.labels[id]) : null]));
+    for (const id of ids) {
+      const next = { ...(state.labels[id] || {}) };
+      if (value) next.oldMeter = true; else delete next.oldMeter;
+      next.oldMeterAt = new Date().toISOString();
+      state.labels[id] = next;
+    }
+    undo = before;
+    persist();
+    reanalyze();
+    toast(value ? `${ids.length} markerade som gammal mätare. Appen varnar när grannarna på gatan stiger, och räknar dem inte med bland nya mätare.` : `${ids.length} är inte längre markerade som gammal mätare.`, true);
+  }
   // Göm med tid: { days } försvinner av sig själv, { untilChange } kommer tillbaka när nivån ändras.
   const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   function setHidden(ids, value, options = {}) {
@@ -1483,6 +1499,7 @@
         ${DECISIONS.filter((d) => !main.includes(d.type)).map(decisionButton).join("")}
       </details>
       ${hasManual ? `<button type="button" role="menuitem" data-decision="auto">Ta bort manuellt beslut</button>` : ""}
+      <button type="button" role="menuitem" data-menu="${ids.every((id) => isOldMeter(state.byId.get(id) || { id })) ? "unold" : "old"}" title="Gammal mätare utan läcksignal: appen varnar när grannarna stiger"><i aria-hidden="true">◌</i>${ids.every((id) => isOldMeter(state.byId.get(id) || { id })) ? "Inte gammal mätare" : "Gammal mätare (ingen signal)"}</button>
       <p class="menu-sub">Göm${hideNote ? ` · <span class="menu-note">${esc(hideNote)}</span>` : ""}</p>
       ${isHidden ? `<button type="button" role="menuitem" data-menu="unhide"><i aria-hidden="true">◉</i>Visa igen</button>` : `
       <button type="button" role="menuitem" data-menu="hide-7"><i aria-hidden="true">⊘</i>Göm i 1 vecka</button>
@@ -1530,6 +1547,8 @@
     if (act === "hide-30") setHidden(ids, true, { days: 30 });
     if (act === "hide-change") setHidden(ids, true, { untilChange: true });
     if (act === "unhide") setHidden(ids, false);
+    if (act === "old") setOldMeter(ids, true);
+    if (act === "unold") setOldMeter(ids, false);
     if (act === "route") openRoute(ids);
   });
   els.menu.addEventListener("keydown", (event) => {

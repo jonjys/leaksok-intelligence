@@ -70,6 +70,12 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports");
     assert.equal(await page.evaluate((id) => state.labels[id].hidden, ids[0]), true, "oförändrad nivå: förblir gömd");
     await page.evaluate((id) => { state.labels[id].hiddenUntilChange.level = 9999; LeakApp.reanalyze(); }, ids[0]);
     assert.equal(await page.evaluate((id) => state.labels[id].hidden ?? null, ids[0]), null, "ändrad nivå: visas igen");
+    // Gammal mätare utan signal: markeras från högerklicksmenyn och syns som tagg.
+    await page.evaluate(() => { state.marked.clear(); LeakApp.setList("all", null, "list"); });
+    await page.locator(`#rows tr[data-id="${ids[2]}"]`).click({ button: "right" });
+    await page.locator('#contextMenu [data-menu="old"]').click();
+    assert.equal(await page.evaluate((id) => state.labels[id].oldMeter, ids[2]), true);
+    assert.ok(await page.locator(`#rows tr[data-id="${ids[2]}"] .smart-tag`, { hasText: "Gammal mätare" }).first().isVisible(), "taggen syns i listan");
     // Bästa passet väljer kandidater, markerar dem och öppnar rutten.
     await page.locator('#selectionBar [data-sel="pass"]').click();
     await page.locator("#routeDialog .route-map svg").waitFor({ timeout: 60000 });

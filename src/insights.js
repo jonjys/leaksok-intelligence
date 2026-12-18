@@ -324,6 +324,34 @@
       for (const id of ids) per.get(id).push({ code: "street_burst", group: "not_leak", tag: "Hela gatan", text: `Tillfällig topp runt ${day(date)} på ${ids.length} adresser på ${street.split("|")[0]} som gick tillbaka direkt – troligen arbete, spolning eller trafik, inte läcka.` });
     }
 
+    // Gammal mätare utan läcksignal på en gata där grannarna (nya mätare) stiger.
+    // Läckan syns då bara hos grannarna: ljudet fortplantar sig i ledningen.
+    const labels = options.labels || {};
+    const isOld = (m) => { const l = m.label || labels[m.id] || {}; return l.oldMeter === true || l.meterKind === "old_nodetector"; };
+    const rising = (m) => m.finding?.direction === "up" && ["new_signal", "level_shift", "trend"].includes(m.finding.type)
+      && (m.latest?.ageDays ?? 99) <= 3 && !["repaired", "ignored", "stale_contact"].includes(m.category) && !(m.label || labels[m.id] || {}).hidden;
+    const oldStreets = [];
+    for (const m of meters) if (isOld(m)) per.get(m.id).push({ code: "old_meter", group: "scale", tag: "Gammal mätare", text: "Gammal mätare utan läcksignal: den varnar inte själv. Läckor på den här adressen syns bara hos grannarna." });
+    const streets = new Map();
+    for (const m of meters) {
+      const place = placeOf(m.address, m.area);
+      if (!place) continue;
+      if (!streets.has(place.streetKey)) streets.set(place.streetKey, { street: place.street || place.streetKey.split("|")[0], list: [] });
+      streets.get(place.streetKey).list.push(m);
+    }
+    for (const { street, list } of streets.values()) {
+      const olds = list.filter(isOld), others = list.filter((m) => !isOld(m) && m.latest);
+      if (!olds.length || others.length < 3) continue;
+      const risers = others.filter(rising);
+      if (risers.length < 2 || risers.length / others.length < 0.3) continue;
+      const ids = risers.map((m) => m.id);
+      for (const o of olds) {
+        per.get(o.id).push({ code: "old_meter_street", group: "leak", tag: "Gammal mätare – grannarna stiger", important: true,
+          text: `Gammal mätare utan läcksignal. ${risers.length} av ${others.length} andra mätare på ${street} har stigit senaste dagarna. En läcka här syns bara hos grannarna, så kontrollera den här adressen och gatans ledning.` });
+      }
+      oldStreets.push({ street, oldIds: olds.map((o) => o.id), riserIds: ids, others: others.length });
+    }
+
     // Sammanställning för Idag.
     const ids = (code) => meters.filter((m) => per.get(m.id).some((i) => i.code === code));
     const byPriority = (list) => list.sort((a, b) => (b.priority || 0) - (a.priority || 0));
@@ -351,7 +379,7 @@
         kamstrup: byPriority(meters.filter((m) => m.insights.some((i) => ["kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"].includes(i.code)))).map((m) => m.id),
         weFirst: byPriority(meters.filter((m) => m.insights.some((i) => i.code === "we_first"))).map((m) => m.id),
       },
-      swaps, bursts,
+      swaps, bursts, oldStreets,
     };
     const c = digest.counts;
     const parts = [c.newSignals && `${c.newSignals} nya`, c.growing && `${c.growing} växer`, c.quieted && `${c.quieted} föll tillbaka`, c.stoppedImportant && `${c.stoppedImportant} viktiga slutade skicka`].filter(Boolean);

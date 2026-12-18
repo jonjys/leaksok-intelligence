@@ -78,7 +78,7 @@
     const manual = new Map();
     for (const m of meters) {
       const l = labelOf(m);
-      if (l.type !== "new_install" || l.hidden) continue;
+      if (l.type !== "new_install" || l.hidden || l.oldMeter) continue;
       const place = streetOf.get(m.id);
       if (!place) continue;
       if (!manual.has(place.streetKey)) manual.set(place.streetKey, { street: place.street, members: [] });
@@ -98,7 +98,7 @@
         for (const m of meters) {
           const start = m.history?.firstDate;
           const place = streetOf.get(m.id);
-          if (!(start instanceof Date) || !place || labelOf(m).hidden || labelOf(m).type === "new_install") continue;
+          if (!(start instanceof Date) || !place || labelOf(m).hidden || labelOf(m).oldMeter || labelOf(m).type === "new_install") continue;
           const s = day(start);
           if (s - firstSeen < RULES.autoMinGapDays || latestDay - s > RULES.autoRecentDays) continue;
           if (!perStreet.has(place.streetKey)) perStreet.set(place.streetKey, { street: place.street, list: [] });
