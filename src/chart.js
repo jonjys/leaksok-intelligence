@@ -216,7 +216,7 @@
       const ref = meter.finding?.ref;
       const referenceNote = meter.finding?.type === "trend" ? " Trendlinjen är en beräkning från importerade punkter, inte uppmätta värden under luckorna."
         : Number.isFinite(ref?.level) ? ` Median ${num(ref.level)} (${ref.n} avläsningsdagar, ${Engine.fmtDate(ref.from, true)}–${Engine.fmtDate(ref.to, true)}) är ett räknat jämförelsemått, inte mellanliggande avläsningar.` : "";
-      container.querySelector(".ch-coverage-short").textContent = `${covered.workdayReadings} avläsningsdagar / ${covered.expectedWorkdays} arbetsdagar${covered.missingWorkdays ? ` · ${covered.missingWorkdays} saknas i importen` : ""}`;
+      container.querySelector(".ch-coverage-short").textContent = `${covered.readingDays} avläsningsdagar · ${covered.expectedWorkdays} arbetsdagar i perioden${covered.missingWorkdays ? ` · ${covered.missingWorkdays} saknas i importen` : ""}`;
       container.querySelector(".ch-coverage-explanation").textContent = `Vald period visar de avläsningar som finns i appens importer.${covered.missingWorkdays ? ` ${covered.missingWorkdays} arbetsdagar (mån–fre) saknar importerade värden; Kamstrup kan ha fler. Helger räknas inte. Streckad linje är en förmodad kurva över korta luckor, inte uppmätta värden.` : " Helger räknas inte som saknade."}${referenceNote}`;
       container.querySelector(".ch-coverage").dataset.state = covered.missingWorkdays ? "warning" : "ready";
       state.points = built.points;

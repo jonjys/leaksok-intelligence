@@ -19,8 +19,8 @@
   const LISTS = [
     { key: "today", label: "Nytt i dag", test: (m) => m.isNewToday, hint: "Nya signaler i senaste exporten" },
     { key: "fresh", label: "Nytt 14 dagar", test: (m) => isFresh(m), hint: "Misstänk och Åk ut som började de senaste 14 dagarna" },
-    { key: "all", label: "Alla mätare", test: () => true },
-    { key: "dispatch", label: "Åk ut", test: (m) => m.category === "dispatch" },
+    { key: "all", label: "Alla mätare", test: () => true, hint: "Hela nätet. Sök, markera några och välj Bara markerade för att se bara dem" },
+    { key: "dispatch", label: "Åk ut", test: (m) => m.category === "dispatch", hint: "Mätare där analysen eller du bedömt att någon bör åka ut och kontrollera" },
     { key: "suspect", label: "Misstänk", test: (m) => m.category === "suspect_auto", hint: "Automatisk upptäckt" },
     { key: "worklist", label: "Arbetslista", test: (m) => state.tripList.some((e) => e.id === m.id), hint: "Mätarna du lagt i arbetslistan, oavsett status" },
     { key: "watch", label: "Bevaka", test: (m) => m.category === "watch", hint: "Din manuella lista" },
@@ -37,15 +37,15 @@
     { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
     { group: true, key: "kamstrup", label: "Kamstrup säger annat", test: (m) => hasInsight(m, "kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"), hint: "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår", more: true },
     { key: "confirmed", label: "Läcka", test: (m) => m.category === "confirmed", hint: "Konstaterade läckor som väntar på lagning" },
-    { key: "repaired", label: "Lagade", test: (m) => m.label?.type === "repaired" },
-    { key: "stable_high", label: "Stabilt hög", test: (m) => m.category === "stable_high", more: true },
-    { key: "sparse_history", label: "Glest underlag", test: (m) => m.category === "sparse_history", more: true },
-    { group: true, key: "noise", label: "Störning / tillfällig", test: (m) => m.category === "noise", more: true },
+    { key: "repaired", label: "Lagade", test: (m) => m.label?.type === "repaired", hint: "Läckor du registrerat som lagade. Appen lär sig av dem" },
+    { key: "stable_high", label: "Stabilt hög", test: (m) => m.category === "stable_high", hint: "Hög men oförändrad nivå sedan länge", more: true },
+    { key: "sparse_history", label: "Glest underlag", test: (m) => m.category === "sparse_history", hint: "För få avläsningar för en säker bedömning ännu", more: true },
+    { group: true, key: "noise", label: "Störning / tillfällig", test: (m) => m.category === "noise", hint: "Toppar som gått tillbaka eller störs av omgivningen", more: true },
     { group: true, key: "seasonal", label: "Säsong", test: (m) => m.category === "seasonal" || m.season?.status === "possible" || m.season?.status === "verified", hint: "Möjliga och återkommande säsongsmönster; nya avvikelser behåller sin varning", more: true },
-    { key: "learning", label: "Kort historik", test: (m) => m.category === "learning", more: true },
-    { key: "stale_contact", label: "Utan färsk avläsning", test: (m) => m.category === "stale_contact", more: true },
-    { group: true, key: "ignored", label: "Ignorerade", test: (m) => m.category === "ignored", more: true },
-    { key: "hidden", label: "Dolda", test: () => true, more: true },
+    { key: "learning", label: "Kort historik", test: (m) => m.category === "learning", hint: "Nya i appen: historiken är för kort för att bedöma", more: true },
+    { key: "stale_contact", label: "Utan färsk avläsning", test: (m) => m.category === "stale_contact", hint: "Mätare som inte skickat värden på länge", more: true },
+    { group: true, key: "ignored", label: "Ignorerade", test: (m) => m.category === "ignored", hint: "Mätare du valt att bortse från", more: true },
+    { key: "hidden", label: "Dolda", test: () => true, hint: "Gömda mätare. De kommer tillbaka när tiden gått ut eller när du tar tillbaka dem", more: true },
   ];
   const LIST = Object.fromEntries(LISTS.map((l) => [l.key, l]));
   function hasInsight(m, ...codes) { return (m.insights || []).some((i) => codes.includes(i.code)); }
@@ -669,7 +669,7 @@
     const freshCount = state.meters.filter((m) => inList(m, "fresh")).length;
     els.brief.innerHTML = `
       <div class="brief-row">
-        <div class="brief-heading"><h2>${esc(LIST[state.list]?.label || "Alla mätare")}</h2><p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan ${esc(window.LeakRhythm ? LeakRhythm.since(state.exportDays) : "igår")}: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
+        <div class="brief-heading"><p class="page-eyebrow">${esc(state.onlyMarked ? "Bara markerade" : "Lista")}</p><h2>${esc(LIST[state.list]?.label || "Alla mätare")}<span class="page-count" aria-label="${state.visible.length} mätare">${state.visible.length.toLocaleString("sv-SE")}</span></h2>${LIST[state.list]?.hint ? `<p class="page-hint">${esc(LIST[state.list].hint)}</p>` : ""}<p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan ${esc(window.LeakRhythm ? LeakRhythm.since(state.exportDays) : "igår")}: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
         <div class="brief-stats" role="group" aria-label="Lägesbild"><button type="button" class="s-red" data-list="dispatch"><b>${report.dispatch.toLocaleString("sv-SE")}</b><span>Åk ut</span></button>
           <button type="button" class="s-amber" data-list="fresh"><b>${freshCount.toLocaleString("sv-SE")}</b><span>Nytt 14 dagar</span></button>
           <button type="button" class="s-ink" data-list="worklist"><b>${state.tripList.filter((e) => state.byId.has(e.id)).length.toLocaleString("sv-SE")}</b><span>Arbetslista</span></button></div>
@@ -980,10 +980,10 @@
       <p><b>${marked ? `${marked.toLocaleString("sv-SE")} markerade` : resultCount}</b>${outside ? ` <span class="muted" title="Markerade mätare utanför filtret finns kvar på kartan">· ${outside} utanför filtret</span>` : ""}</p>
       <div class="sort-shortcuts" role="group" aria-label="Sortera mätare"><button type="button" data-sort="value">Brus</button><button type="button" data-sort="change" title="Förändring sedan föregående avläsning">%</button><button type="button" data-sort="excelP" title="E/F − 1 från samma exportrad">Mot snitt (P)</button></div>
       <div class="sel-actions">
-        ${marked ? `<button type="button" class="secondary" data-sel="only" aria-pressed="${state.onlyMarked}" title="Visa bara de markerade mätarna i listan, oavsett sökning">${state.onlyMarked ? "Visa alla" : `Bara markerade`}</button>
+        ${marked ? `<button type="button" class="secondary wide-only" data-sel="only" aria-pressed="${state.onlyMarked}" title="Visa bara de markerade mätarna i listan, oavsett sökning">${state.onlyMarked ? "Visa alla" : `Bara markerade`}</button>
         <button type="button" class="secondary" data-sel="move">Beslut</button>
-        ${marked >= 2 ? `<button type="button" class="secondary" data-sel="route" title="Planera körordning mellan de markerade mätarna – karta, Google Maps och Excel">Rutt</button>` : ""}
-        <button type="button" class="primary" data-sel="excel">Excel</button>` : total ? `<button type="button" class="secondary excel-list" data-sel="excel-list" title="Hela listan ${esc(listTitle())} som Excel med lägesblad (${total.toLocaleString("sv-SE")} mätare)" aria-label="Excel: hela listan ${esc(listTitle())}, ${total.toLocaleString("sv-SE")} mätare">Excel</button>` : ""}
+        ${marked >= 2 ? `<button type="button" class="secondary wide-only" data-sel="route" title="Planera körordning mellan de markerade mätarna – karta, Google Maps och Excel">Rutt</button>` : ""}
+        <button type="button" class="primary" data-sel="excel">Excel</button>` : total ? `<button type="button" class="secondary" data-sel="pass" title="Appen väljer de bästa kandidaterna som ligger nära varandra och planerar rutten">Bästa passet</button><button type="button" class="secondary excel-list" data-sel="excel-list" title="Hela listan ${esc(listTitle())} som Excel med lägesblad (${total.toLocaleString("sv-SE")} mätare)" aria-label="Excel: hela listan ${esc(listTitle())}, ${total.toLocaleString("sv-SE")} mätare">Excel</button>` : ""}
         ${marked ? `<button type="button" class="secondary" data-sel="ai">AI-plan</button>` : ""}
         <details class="menu selection-menu"${menuOpen ? " open" : ""}><summary aria-label="${marked ? "Fler markeringsverktyg" : "Markera mätare"}">${marked ? "⋯" : "Markera"}</summary>
           <div class="menu-panel">
@@ -993,6 +993,7 @@
             <button type="button" data-sel="excel-list" ${total ? "" : "disabled"}>Excel: hela listan (${total.toLocaleString("sv-SE")})</button>
             ${marked ? `<button type="button" data-sel="incident">${state.list === "confirmed" ? "Markera som lagad" : "Flytta till Läcka"} (${marked})…</button>
             <button type="button" data-sel="worklist">Lägg i arbetslista (${marked})</button>
+            <button type="button" data-sel="only" aria-pressed="${state.onlyMarked}">${state.onlyMarked ? "Visa alla mätare igen" : `Visa bara de markerade (${marked})`}</button>
             <button type="button" data-sel="route">Rutt mellan de markerade (${marked})</button>
             <button type="button" data-sel="hide">${state.list === "hidden" ? "Visa igen" : "Göm"} (${marked})</button>
             <button type="button" data-sel="clear">Avmarkera</button>` : ""}
@@ -1311,7 +1312,7 @@
     return `<fieldset class="line-choice"><legend>Var satt läckan?</legend>${opts.map(([v, big, small]) => `<label class="line-opt"><input type="radio" name="lineType" value="${v}" ${existing.lineType === v ? "checked" : ""}><span><b>${big}</b>${small ? `<small>${small}</small>` : ""}</span></label>`).join("")}</fieldset>`;
   }
   function materialHtml(existing) {
-    return `<label class="stack">Material <span class="muted">(valfritt)</span><select name="material"><option value="">–</option>${MATERIALS.map((v) => `<option ${existing.material === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
+    return `<label class="stack"><span>Material <span class="muted">(valfritt)</span></span><select name="material"><option value="">–</option>${MATERIALS.map((v) => `<option ${existing.material === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>`;
   }
   function factFields(data) {
     const out = { shareNote: data.get("shareNote") === "on" };
@@ -1613,10 +1614,31 @@
     getMeter: (id) => state.byId.get(id), getLabels: () => state.labels, getPopulation: () => state.meters,
     addToWorklist: (ids) => addToWorklist(ids), notify: (t) => toast(t),
   });
-  function openRoute(ids) {
+  function openRoute(ids, options) {
     const unique = [...new Set(ids)];
     if (!unique.length) { toast("Markera mätare först, så planeras rutten mellan dem."); return; }
-    routeUI.open(unique);
+    routeUI.open(unique, options);
+  }
+  // Bästa passet: de mest misstänkta mätarna som också ligger nära varandra, med rutt.
+  // Poängen är appens egen rangordning (prioritet + beständighet + Kamstrups rang), inte en sannolikhet.
+  function passScore(m) {
+    const notLeak = (m.insights || []).some((i) => i.group === "not_leak");
+    return (m.priority || 0) + (m.category === "dispatch" ? 10 : 0) + ((m.finding?.persistence?.n ?? 0) >= 5 ? 8 : 0) + (m.excel?.interestRank > 0 ? 5 : 0) - (notLeak ? 40 : 0);
+  }
+  async function bestPass() {
+    const pool = state.meters.filter((m) => inArea(m) && !hidden(m) && ["dispatch", "suspect_auto", "watch"].includes(m.category) && m.latest)
+      .map((m) => ({ m, score: passScore(m) })).filter((c) => c.score > 0).sort((a, b) => b.score - a.score).slice(0, 80);
+    if (!pool.length) { toast("Inga kandidater just nu: varken Åk ut, Misstänk eller Bevaka har något att kontrollera."); return; }
+    toast("Väljer bästa passet…");
+    let coords = new Map();
+    try { coords = await LeakMap.resolvePositions(pool.map((c) => c.m)); } catch { /* utan positioner väljs bara högsta poäng */ }
+    const picked = LeakRoute.pickPass(pool.map(({ m, score }) => ({ id: m.id, score, lat: coords.get(m.id)?.lat, lng: coords.get(m.id)?.lng })), { max: 8 });
+    const ids = picked.map((c) => c.id);
+    state.marked = new Set(ids);
+    const notes = Object.fromEntries(ids.map((id) => [id, state.byId.get(id)?.summary || ""]));
+    const located = picked.filter((c) => Number.isFinite(c.lat)).length;
+    render();
+    openRoute(ids, { title: "Bästa passet", intro: `${ids.length} kandidater med högst poäng${located > 1 ? " som ligger nära varandra" : ""}. Rangordning efter prioritet, hur länge nivån hållit och Kamstrups rang – inte en sannolikhet. Kontrollera först de som ligger högst upp i listan om tiden är knapp.`, notes });
   }
 
   // ---------------- info menu ----------------
@@ -1626,7 +1648,11 @@
       <div class="dialog-head"><div><h2 id="rulesTitle">Om analysen</h2><p class="small">Lokal, regelbaserad motor. Inga mätardata skickas till någon språkmodell eller ny extern tjänst.</p></div><button type="button" class="secondary" data-close>Stäng</button></div>
       <div class="rules">
         <h3>Värden</h3><p>Kamstrup Leak Detectors exporterade brusvärde (dagens lägsta filtrerade värde). Kamstrup anger ingen enhet; procent är procent av exportvärdet, inte förändring av ljudintensitet.</p>
-        <h3>Avläsningar</h3><p>Kurvan byggs på avläsningsdatum, inte exportdatum. Samma avläsning i flera exporter räknas en gång. Grafen bryts när en mellanliggande dag saknas. Grått betyder att avläsningar saknas i appens importerade filer; Kamstrup kan ha fler värden. Medianen är ett räknat jämförelsemått, inte avläsningar mellan punkterna.</p>
+        <h3>Så söker Kamstrup – och vad appen gör med det</h3>
+        <p>Enligt Kamstrups egen beskrivning mäter flowIQ 2200 ljudnivån (akustiskt brus) vid mätaren och skickar <b>ett värde per dygn</b>. I Leak Detector visas mätarna färgade efter brusnivå på en karta, med kurvor över tid, filter och egna gränsvärden, samt rapporter över mätare med förhöjt eller förändrat brus. En nivå som är <b>hög och håller i sig över tid</b> kan tyda på läcka på ledningen fram till mätaren (servis eller huvudledning), och verktyget ska hjälpa till att skilja läckljud från t.ex. cirkulationspumpar. Bekräftade läckor och andra ljudkällor kan sparas i verktyget. Kamstrup anger varken ljudenhet eller fasta gränsvärden i sina öppna sidor, och mätare inomhus störs lätt av pumpar och fjärrvärme.</p>
+        <p>Därför gör appen: jämför varje mätare med <i>sin egen</i> historik (inte ett fast gränsvärde), kräver att en ökning hållit i sig innan den kallas bestående, flaggar störmiljö och pumpmönster som trolig icke-läcka, tittar på grannar på samma gata, och låter dig registrera facit (SV/AV, provstängning, material) så att nästa bedömning lär sig av dina egna läckor. <b>Bästa passet</b> väljer de högst rankade kandidaterna som ligger nära varandra och planerar rutten.</p>
+        <p class="small">Källor: <a href="https://www.kamstrup.com/en-en/water-solutions/water-analytics/leak-detector" target="_blank" rel="noopener noreferrer">Kamstrup Leak Detector</a> · <a href="https://www.kamstrup.com/en-en/insights/how-acoustic-measurements-are-used-to-locate-water-leaks" target="_blank" rel="noopener noreferrer">How acoustic measurements are used to locate water leaks</a>. Detta är Kamstrups publika sammanfattning; interna handböcker och tröskelvärden har appen inte tillgång till.</p>
+        <h3>Avläsningar</h3><p>Kurvan byggs på avläsningsdatum, inte exportdatum. Samma avläsning i flera exporter räknas en gång. Helger räknas inte: bara saknade vardagar (mån–fre) är luckor, så fre → mån är en obruten kurva. Korta luckor (upp till tre veckor) får en streckad förmodad linje mellan punkterna – en gissning, inte uppmätta värden. Längre luckor förblir gråa: avläsningar saknas i appens importerade filer; Kamstrup kan ha fler värden. Medianen är ett räknat jämförelsemått, inte avläsningar mellan punkterna.</p>
         <p>Glest underlag får inte beskrivas som stabilitet: jämförelseperioden behöver minst ${Math.round(R.stableMinCoverage * 100)} % importerade avläsningsdagar och högst ${R.gapDays} dagar mellan punkterna. Detta är appens egna regler för underlag, inte Kamstrups läckalgoritm. Manuella beslut och verkliga uppåtgående signaler behålls.</p>
         <h3>Jämförelser</h3><ul>
           <li><b>Sedan föregående avläsning</b>: senaste värde mot föregående avläsningsdag, (nytt / tidigare) − 1.</li>
@@ -1953,6 +1979,7 @@
     }
     if (act === "worklist") { addToWorklist([...state.marked]); return; }
     if (act === "route") { els.selection.querySelector(".selection-menu")?.removeAttribute("open"); openRoute([...state.marked]); return; }
+    if (act === "pass") { bestPass(); return; }
     if (act === "only") { state.onlyMarked = !state.onlyMarked; state.page = 1; render(); return; }
     if (act === "excel") { worklist.exportMeters([...state.marked], `${state.marked.size} markerade i listan`, { listName: listTitle() }); return; }
     if (act === "excel-list") { worklist.exportMeters(state.visible.map((m) => m.id), `hela listan ${listTitle()} (${state.visible.length} mätare, i den ordning listan visas)`, { listName: listTitle() }); return; }

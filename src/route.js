@@ -148,6 +148,28 @@
     };
   }
 
+  /* Läcksökarpass: välj de bästa kandidaterna som också ligger nära varandra.
+     candidates: [{ id, score, lat?, lng? }]. Börjar med högsta poäng och lägger till
+     det som ger mest poäng per omväg. Utan positioner blir det bara de högsta poängen. */
+  function pickPass(candidates, { max = 8, spreadMeters = 1500, floor = 0.4 } = {}) {
+    const pool = candidates.filter((c) => Number.isFinite(c.score)).sort((a, b) => b.score - a.score);
+    if (!pool.length) return [];
+    const seed = pool[0], chosen = [seed];
+    if (!hasPos(seed)) return pool.slice(0, max);
+    const rest = pool.slice(1).filter(hasPos);
+    while (chosen.length < max && rest.length) {
+      let best = -1, bestValue = -Infinity;
+      rest.forEach((c, i) => {
+        const near = Math.min(...chosen.map((x) => haversine(x, c)));
+        const value = c.score * Math.exp(-near / spreadMeters);
+        if (value > bestValue) { bestValue = value; best = i; }
+      });
+      if (bestValue < seed.score * floor * Math.exp(-1)) break;
+      chosen.push(rest.splice(best, 1)[0]);
+    }
+    return chosen;
+  }
+
   function fmtMeters(m) { return m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(m)} m`; }
   function fmtMinutes(min) { return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min` : `${min} min`; }
 
@@ -211,5 +233,5 @@
     } catch { return null; }
   }
 
-  return { plan, svg, toPng, haversine, optimise, mapsLinks, fmtMeters, fmtMinutes, ROAD_FACTOR, MAX_WAYPOINTS, esc };
+  return { plan, svg, toPng, pickPass, haversine, optimise, mapsLinks, fmtMeters, fmtMinutes, ROAD_FACTOR, MAX_WAYPOINTS, esc };
 }));

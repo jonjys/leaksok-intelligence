@@ -17,11 +17,11 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports");
     // Markera tre mätare och visa bara dem, även när sökningen inte matchar.
     const ids = await page.evaluate(() => state.meters.filter((m) => !state.excluded.has(m.category) && m.category !== "confirmed").slice(10, 13).map((m) => m.id));
     await page.evaluate((ids) => { LeakApp.setList("all", null, "list"); ids.forEach((id) => state.marked.add(id)); LeakApp.render(); }, ids);
-    await page.locator('#selectionBar [data-sel="only"]').click();
+    await page.locator('#selectionBar button.wide-only[data-sel="only"]').click();
     assert.deepEqual((await page.locator("#rows tr.row").evaluateAll((t) => t.map((r) => r.dataset.id))).sort(), [...ids].sort(), "Bara de markerade syns");
-    await page.locator('#selectionBar [data-sel="only"]').click();
+    await page.locator('#selectionBar button.wide-only[data-sel="only"]').click();
     assert.ok(await page.locator("#rows tr.row").count() > 3, "Visa alla återställer listan");
-    await page.locator('#selectionBar [data-sel="only"]').click();
+    await page.locator('#selectionBar button.wide-only[data-sel="only"]').click();
 
     // Rutt-dialogen.
     await page.locator('#selectionBar [data-sel="route"]').first().click();
@@ -60,6 +60,21 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports");
     await page.evaluate((id) => { state.labels[id].hiddenUntil = "2020-01-01"; LeakApp.reanalyze(); }, ids[0]);
     assert.equal(await page.evaluate((id) => LeakApp.inList(state.byId.get(id), "hidden"), ids[0]), false);
     assert.equal(await page.evaluate((id) => state.labels[id].hidden ?? null, ids[0]), null);
+    // Göm tills nivån ändras: kommer tillbaka när senaste värdet skilt sig tillräckligt från nivån vid gömningen.
+    await row.click({ button: "right" });
+    await page.locator('#contextMenu [data-menu="hide-change"]').click();
+    const kept = await page.evaluate((id) => ({ ...state.labels[id].hiddenUntilChange, hidden: state.labels[id].hidden }), ids[0]);
+    assert.equal(kept.hidden, true);
+    assert.ok(Number.isFinite(kept.level));
+    await page.evaluate((id) => LeakApp.reanalyze(), ids[0]);
+    assert.equal(await page.evaluate((id) => state.labels[id].hidden, ids[0]), true, "oförändrad nivå: förblir gömd");
+    await page.evaluate((id) => { state.labels[id].hiddenUntilChange.level = 9999; LeakApp.reanalyze(); }, ids[0]);
+    assert.equal(await page.evaluate((id) => state.labels[id].hidden ?? null, ids[0]), null, "ändrad nivå: visas igen");
+    // Bästa passet väljer kandidater, markerar dem och öppnar rutten.
+    await page.locator('#selectionBar [data-sel="pass"]').click();
+    await page.locator("#routeDialog .route-map svg").waitFor({ timeout: 60000 });
+    assert.match(await page.locator("#routeTitle").innerText(), /^Bästa passet · \d+ mätare/);
+    assert.ok(await page.evaluate(() => state.marked.size) >= 1);
     assert.deepEqual(errors, []);
     console.log("route-browser: ok");
   } finally { await browser.close(); server.close(); }

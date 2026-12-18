@@ -96,3 +96,19 @@ test("Excel-arbetsbok med Rutt och Ruttkarta: bild, hyperlänkar och giltig zip"
   const plain = FieldExport.buildWorkbook(meters, { labels: {}, exportedAt: day(5) });
   assert.equal(plain.sheets[0].name, "Läget");
 });
+
+test("Läcksökarpass: tar de bästa kandidaterna som ligger nära varandra, inte en avlägsen med nästan samma poäng", () => {
+  const near = [1, 2, 3].map((i) => ({ id: `n${i}`, score: 80 - i, lat: 59.2 + i * 0.002, lng: 17.8 }));
+  const top = { id: "top", score: 90, lat: 59.2, lng: 17.8 };
+  const far = { id: "far", score: 85, lat: 59.6, lng: 18.4 };
+  const weak = { id: "weak", score: 10, lat: 59.2005, lng: 17.8 };
+  const picked = Route.pickPass([far, ...near, top, weak], { max: 5 }).map((c) => c.id);
+  assert.deepEqual(picked.slice(0, 4), ["top", "n1", "n2", "n3"]);
+  assert.ok(!picked.includes("far"), "avlägsen kandidat tas inte med");
+  assert.ok(!picked.includes("weak"), "svag kandidat tas inte med");
+});
+
+test("Läcksökarpass utan positioner ger de högsta poängen, och tom lista ger tomt pass", () => {
+  assert.deepEqual(Route.pickPass([{ id: "a", score: 3 }, { id: "b", score: 9 }, { id: "c", score: 5 }], { max: 2 }).map((c) => c.id), ["b", "c"]);
+  assert.deepEqual(Route.pickPass([]), []);
+});

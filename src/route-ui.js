@@ -6,7 +6,7 @@
 
   function create(api) {
     const dialog = api.dialog;
-    let state = null; // { ids, stops, plan, start, busy }
+    let state = null; // { ids, stops, plan, start, title, intro, notes }
 
     function download(blob, name) {
       const url = URL.createObjectURL(blob);
@@ -35,13 +35,13 @@
       const { plan, stops } = state;
       const R = Route();
       const located = plan.order.length;
-      const items = plan.order.map((s) => `<li><span class="route-n">${s.stop}</span><div><b>${esc(s.address)}</b><span class="sub">${esc(s.serial || s.id)}${s.legMeters ? ` · ${esc(R.fmtMeters(s.legMeters))} från förra` : ""}</span></div><a class="link" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${s.lat.toFixed(6)},${s.lng.toFixed(6)}`)}" target="_blank" rel="noopener noreferrer">Navigera</a></li>`).join("");
+      const items = plan.order.map((s) => `<li><span class="route-n">${s.stop}</span><div><b>${esc(s.address)}</b><span class="sub">${esc(s.serial || s.id)}${s.legMeters ? ` · ${esc(R.fmtMeters(s.legMeters))} från förra` : ""}</span>${state.notes?.[s.id] ? `<span class="why">${esc(state.notes[s.id])}</span>` : ""}</div><a class="link" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${s.lat.toFixed(6)},${s.lng.toFixed(6)}`)}" target="_blank" rel="noopener noreferrer">Navigera</a></li>`).join("");
       const lost = plan.unlocated.map((s) => `<li class="no-pos"><span class="route-n">–</span><div><b>${esc(s.address)}</b><span class="sub">Position saknas – ligger sist. Rätta kartadressen i mätarens vy.</span></div><a class="link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address || "")}" target="_blank" rel="noopener noreferrer">Sök</a></li>`).join("");
       const links = plan.links.map((l) => `<a class="button secondary" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Google Maps · stopp ${l.from}–${l.to}</a>`).join("");
       dialog.innerHTML = `
         <form method="dialog">
-          <div class="dialog-head"><div><h2 id="routeTitle">Rutt · ${stops.length} mätare</h2>
-            <p class="small">${located ? `Körordning som minimerar sträckan. ${plan.start ? "Startar vid din plats." : "Startpunkten väljs så att vägen blir kortast."}` : "Ingen av mätarna har en känd position än."}</p></div>
+          <div class="dialog-head"><div><h2 id="routeTitle">${esc(state.title || "Rutt")} · ${stops.length} mätare</h2>
+            ${state.intro ? `<p class="small">${esc(state.intro)}</p>` : ""}<p class="small">${located ? `Körordning som minimerar sträckan. ${plan.start ? "Startar vid din plats." : "Startpunkten väljs så att vägen blir kortast."}` : "Ingen av mätarna har en känd position än."}</p></div>
             <button type="button" class="secondary" data-route="close">Stäng</button></div>
           ${located ? `<div class="route-stats" role="group" aria-label="Ruttens mått">
             <div><b>${located}</b><span>stopp</span></div>
@@ -102,11 +102,11 @@
       finally { button.disabled = false; button.textContent = label; }
     });
 
-    async function open(ids) {
+    async function open(ids, options = {}) {
       ids = ids.filter((id) => api.getMeter(id));
       if (ids.length < 1) { api.notify?.("Markera minst en mätare först."); return; }
-      state = { ids, stops: [], plan: Route().plan([]), start: null };
-      dialog.innerHTML = `<form method="dialog"><div class="dialog-head"><div><h2 id="routeTitle">Rutt · ${ids.length} mätare</h2><p class="small">Hämtar positioner…</p></div><button type="button" class="secondary" data-route="close">Stäng</button></div></form>`;
+      state = { ids, stops: [], plan: Route().plan([]), start: null, title: options.title, intro: options.intro, notes: options.notes };
+      dialog.innerHTML = `<form method="dialog"><div class="dialog-head"><div><h2 id="routeTitle">${esc(options.title || "Rutt")} · ${ids.length} mätare</h2><p class="small">Hämtar positioner…</p></div><button type="button" class="secondary" data-route="close">Stäng</button></div></form>`;
       if (!dialog.open) dialog.showModal();
       state.stops = await locate(ids);
       if (!dialog.open) return;

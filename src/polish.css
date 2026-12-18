@@ -99,7 +99,7 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 
 /* ---------- Högerklicksmeny: grupperad (Spara i / Flytta till / Göm) ---------- */
 .context-menu { min-width: 262px; padding: 8px; border-radius: 14px; box-shadow: 0 18px 48px rgba(15, 30, 45, .22), 0 2px 6px rgba(15, 30, 45, .08); animation: menu-in 120ms ease-out; transform-origin: top left; }
-@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .context-menu { animation: none; } }
 .context-menu .menu-title { font-size: 14px; padding: 6px 10px 8px; }
 .context-menu .menu-sub { display: flex; gap: 6px; align-items: baseline; margin-top: 6px; padding: 10px 10px 3px; border-top: 1px solid var(--line); font-size: 11px; letter-spacing: .09em; }
@@ -109,7 +109,7 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 .context-menu button[role="menuitem"] i { flex: 0 0 18px; text-align: center; font-style: normal; color: var(--accent); font-size: 14px; }
 .context-menu .menu-decisions { border-top: 0; margin-top: 0; }
 .context-menu .menu-decisions summary { padding: 7px 10px; font-size: 13px; }
-@media (max-width: 760px) { .context-menu button[role="menuitem"] { min-height: 44px; } }
+@media (max-width: 760px) { .context-menu button[role="menuitem"], .context-menu .menu-decisions summary { min-height: 44px; display: flex; align-items: center; } .sel-actions .wide-only { display: none; } }
 
 /* ---------- Rutt-dialog ---------- */
 .route-dialog { width: min(920px, calc(100vw - 24px)); }
@@ -144,3 +144,12 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 .more-fields { margin: 12px 0 4px; border-top: 1px solid var(--line); padding-top: 8px; }
 .more-fields > summary { cursor: pointer; font-weight: 700; color: var(--accent); padding: 6px 0; }
 .more-fields[open] > summary { margin-bottom: 8px; }
+
+/* ---------- Tydlig sida: vilken lista, hur många, vad den innehåller ---------- */
+.page-eyebrow { margin: 0 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.brief-heading h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.page-count { font-size: .55em; font-weight: 800; letter-spacing: 0; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.page-hint { margin: 0 0 4px; font-size: 13.5px; line-height: 1.35; color: var(--muted); max-width: 62ch; }
+body.has-focus .page-hint, body.has-focus .page-eyebrow { display: none; }
+@media (max-width: 760px) { .page-hint { font-size: 12.5px; } }
+.route-stops .why { display: block; font-size: 12px; color: #42515f; margin-top: 2px; max-width: 70ch; }

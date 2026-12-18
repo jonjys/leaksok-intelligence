@@ -120,6 +120,16 @@ Nya mätare saknar egen historik, så de jämförs med de andra nya mätarna på
 - **Automatiskt:** tre eller fler mätare på samma gata vars historik börjar inom en vecka från varandra, minst en vecka efter att appen började se exporterna och inom 60 dagar. Det kräver minst två veckors historik i appen, annars går det inte att veta vad som är nytt. Appen kan inte se skillnad på en ny mätare och en mätare som bara saknats i exporterna, så kontrollera förslaget.
 - DRY-mätare och mätare utan avläsning de senaste tre dagarna räknas inte med.
 
+## Rutt, bästa passet och gömning med tid (src/route.js, src/route-ui.js)
+
+- **Bara markerade:** sök bland alla mätare, markera några och välj *Bara markerade* – listan visar bara dem. *Visa alla* återställer.
+- **Rutt:** med två eller fler markerade (knappen *Rutt*, eller högerklicka → *Spara i → Rutt*) planeras körordningen som en öppen slinga (närmaste granne från flera startpunkter + 2-opt). Dialogen visar en schematisk karta med numrerade stopp och skalstock, sträcka och tid, Google Maps-länkar (högst 9 mellanstopp per länk, delas upp automatiskt) och *Börja nära mig*. Sträckor är fågelväg × 1,3 – en uppskattning, inte navigering. Mätare utan känd position ligger sist.
+- **Excel med karta:** *Ladda ner Excel med karta* lägger bladen **Ruttkarta** (kartbild + länkar) och **Rutt** (stopp i ordning, avstånd, klickbar länk per stopp, Utförd/Kommentar) först i arbetsboken. Kartbilden kan även laddas ner som PNG.
+- **Bästa passet:** väljer upp till åtta kandidater med högst poäng (prioritet + beständighet + Kamstrups rang, minus troligen-inte-läcka) som ligger nära varandra, markerar dem och öppnar rutten. Poängen är en rangordning, inte en sannolikhet.
+- **Högerklicksmeny:** *Spara i* (Arbetslista, Rutt, Kopiera adress), *Flytta till* (Åk ut, Bevaka, Läcka…, Lagad…, fler beslut) och *Göm* – 1 vecka, 1 månad, tills nivån ändras eller tills du tar tillbaka. Tidsgömda mätare kommer tillbaka av sig själva (`hiddenUntil`, `hiddenUntilChange` i beslutet).
+- **Läcka/Lagad:** datum och SV/AV (servis/huvudledning) först, material valfritt; resten (osäkert datum, provstängning, mätartyp, avstånd) under *Fler detaljer*.
+- **Graf:** helger räknas inte som luckor (mån–fre), korta luckor (≤ 3 veckor) får en streckad *förmodad* linje, längre förblir grå.
+
 ## Din träffsäkerhet (src/self-check.js)
 
 Hade appen sett läckorna du registrerat i förväg? Varje registrerad läcka (Konstaterad läcka eller Lagad, även tidigare fall på samma mätare) spelas upp dag för dag fram till läckdatumet med samma regler som i dag, utan Kamstrups koder och rang. **Sedd** = Misstänk eller Åk ut någon gång de 60 dagarna före datumet. Resultatet visas i **Om analysen → Din träffsäkerhet** (med missade fall) och som en rad i översikten när minst tre läckor är registrerade. Fall med färre än fem exportdagar före datumet går inte att pröva och räknas inte. Det räknas i bakgrunden på enheten, ett fall i taget, och ändrar ingenting. Siffran gäller dina registrerade fall, inte hur det går framöver.
