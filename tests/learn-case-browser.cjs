@@ -37,6 +37,7 @@ function exportsFor() {
       await page.evaluate((i) => LeakApp.openDecision([i], "leak"), id);
       await page.fill('#decisionForm [name="confirmedDate"]', stampOf(28));
       await page.check('#decisionForm [name="lineType"][value="SV"]');
+      await page.evaluate(() => document.querySelectorAll('#decisionFields .more-fields').forEach((d) => { d.open = true; }));
       await page.fill('#decisionForm [name="shutoffDate"]', stampOf(2));
       await page.check('#decisionForm [name="shutoffResult"][value="dropped"]');
       await page.check('#decisionForm [name="meterKind"][value="old_detector"]');
