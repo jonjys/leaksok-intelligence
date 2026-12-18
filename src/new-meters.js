@@ -87,9 +87,12 @@
 
     // 2) Automatiskt: kedjor av nya mätare med nära startdagar.
     const auto = new Map();
-    const starts = meters.map((m) => m.history?.firstDate).filter((d) => d instanceof Date);
-    if (starts.length) {
-      const firstSeen = day(starts.reduce((a, b) => (a < b ? a : b)));
+    // "Ny" räknas från den första exporten appen sett, inte från den äldsta avläsningen
+    // hos en gammal mätare: annars ser alla mätare ut att vara nya. Utan känd första export
+    // görs ingen automatisk gruppering.
+    const firstExport = /^\d{4}-\d{2}-\d{2}$/.test(options.firstExportDay || "") ? Math.floor(Date.parse(`${options.firstExportDay}T00:00:00Z`) / DAY) : null;
+    if (firstExport != null) {
+      const firstSeen = firstExport;
       if (latestDay - firstSeen >= RULES.autoMinHistoryDays) {
         const perStreet = new Map();
         for (const m of meters) {

@@ -1213,7 +1213,7 @@
     // Nya mätare på en gata: gatans median som gemensam referens.
     let newMeters = null;
     if (NewMeters) {
-      try { newMeters = NewMeters.build(results, { labels, latestExport: prepared.latestExport, placeOf }); } catch { newMeters = null; }
+      try { newMeters = NewMeters.build(results, { labels, latestExport: prepared.latestExport, placeOf, firstExportDay: prepared.exportDays?.[0] }); } catch { newMeters = null; }
       if (newMeters) for (const m of results) {
         const info = newMeters.byMeter.get(m.id);
         if (!info) continue;
