@@ -39,7 +39,7 @@
 
   function signatureOf(m, label) {
     const stop = parse(label.shutoffDate) ?? parse(label.repairedDate);
-    const out = { id: m.id, address: m.address, lineType: ["AV", "SV"].includes(label.lineType) ? label.lineType : "unknown",
+    const out = { id: m.id, address: m.address, material: label.material || null, lineType: ["AV", "SV"].includes(label.lineType) ? label.lineType : "unknown",
       meterKind: KINDS[label.meterKind] ? label.meterKind : "unknown", confirmedDate: label.confirmedDate || null,
       shutoffDate: label.shutoffDate || null, shutoffResult: SHUTOFF[label.shutoffResult] ? label.shutoffResult : null,
       stopDate: stop != null ? new Date(stop * 86400000).toISOString().slice(0, 10) : null,
@@ -92,6 +92,7 @@
   function describe(s) {
     const parts = [`${s.lineType === "unknown" ? "Läcka" : s.lineType === "SV" ? "Servisläcka (SV)" : "Huvudledning (AV)"}${s.confirmedDate ? ` konstaterad ${s.confirmedDate}` : ""}`];
     if (s.meterKind !== "unknown") parts.push(KINDS[s.meterKind].toLowerCase());
+    if (s.material) parts.push(`material ${s.material}`);
     if (s.stopDate && s.before != null) parts.push(s.after != null ? `provstängning/lagning ${s.stopDate}: ${s.before} → ${s.after}${s.dropPct != null ? ` (−${s.dropPct} %)` : ""}` : `provstängning/lagning ${s.stopDate}: nivån före ${s.before}, väntar på avläsning efter`);
     if (s.elevated != null) parts.push(`låg ${s.elevated} över vanlig nivå ${s.baseline}`);
     if (s.testConfirmed) parts.push("provstängningen bekräftade läckan");

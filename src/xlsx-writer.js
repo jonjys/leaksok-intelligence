@@ -36,6 +36,7 @@
     ["datetime", { numFmt: 165, border: 1 }],
     ...["red", "amber", "blue", "cyan", "green", "gray", "purple"].map((c) => [`status_${c}`, { font: 2, fill: c, wrap: true, border: 1 }]),
     ["choice", { fill: "editable", border: 2, locked: false, center: true }],
+    ["link", { font: 3, wrap: true, border: 1 }],
   ];
   const XF_INDEX = Object.fromEntries(XF.map(([name], i) => [name, i]));
   const FILL_INDEX = {};
@@ -68,7 +69,7 @@
         const key = JSON.stringify(spec);
         if (byKey.has(key)) return byKey.get(key);
         const f = JSON.stringify([spec.b, spec.i, spec.sz, spec.color]);
-        if (!fontKey.has(f)) { fontKey.set(f, 3 + fonts.length); fonts.push(`<font>${spec.b ? "<b/>" : ""}${spec.i ? "<i/>" : ""}<sz val="${spec.sz || 10}"/>${spec.color ? `<color rgb="${spec.color}"/>` : ""}<name val="Calibri"/><family val="2"/></font>`); }
+        if (!fontKey.has(f)) { fontKey.set(f, 4 + fonts.length); fonts.push(`<font>${spec.b ? "<b/>" : ""}${spec.i ? "<i/>" : ""}<sz val="${spec.sz || 10}"/>${spec.color ? `<color rgb="${spec.color}"/>` : ""}<name val="Calibri"/><family val="2"/></font>`); }
         let fillId = 0;
         if (spec.fill) {
           if (!fillKey.has(spec.fill)) { fillKey.set(spec.fill, spec.fill); fills.push(spec.fill); }
@@ -119,7 +120,7 @@
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="${NS}">
 <numFmts count="7"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm"/><numFmt numFmtId="166" formatCode="0.0"/><numFmt numFmtId="167" formatCode="+0%;-0%;0%"/><numFmt numFmtId="168" formatCode="+0.0;-0.0;0.0"/><numFmt numFmtId="169" formatCode="+0;-0;0"/><numFmt numFmtId="170" formatCode="0.0%"/></numFmts>
-<fonts count="${3 + extra.fonts.length}"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font>${extra.fonts.join("")}</fonts>
+<fonts count="${4 + extra.fonts.length}"><font><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="10"/><name val="Calibri"/><family val="2"/></font><font><u/><sz val="10"/><color rgb="FF0563C1"/><name val="Calibri"/><family val="2"/></font>${extra.fonts.join("")}</fonts>
 <fills count="${fills.length + extra.fills.length}">${fills.join("")}${extra.fills.map((rgb) => `<fill><patternFill patternType="solid"><fgColor rgb="${rgb}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills>
 <borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD5DCE3"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFE0C97A"/></left><right style="thin"><color rgb="FFE0C97A"/></right><top style="thin"><color rgb="FFE0C97A"/></top><bottom style="thin"><color rgb="FFE0C97A"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FFFFFFFF"/></left><right style="thin"><color rgb="FFFFFFFF"/></right><top style="thin"><color rgb="FFFFFFFF"/></top><bottom style="thin"><color rgb="FFFFFFFF"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFC9C2B6"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
@@ -158,7 +159,7 @@
     return { int: "int", percent: "percent", date: "date", datetime: "datetime" }[col.type] || (col.wrap === false ? "nowrap" : "text");
   }
 
-  function sheetXml(sheet, index) {
+  function sheetXml(sheet, index, rel = {}) {
     const cols = sheet.columns;
     const print = sheet.print || {};
     const lastCol = colName(cols.length - 1);
@@ -196,11 +197,13 @@
 <sheetData>${header}${body}</sheetData>
 ${rule}
 ${validations.length ? `<dataValidations count="${validations.length}">${validations.join("")}</dataValidations>` : ""}
+${rel.links?.length ? `<hyperlinks>${rel.links.map((l) => `<hyperlink ref="${l.ref}" r:id="${l.id}" tooltip="Öppna i Google Maps"/>`).join("")}</hyperlinks>` : ""}
 <printOptions horizontalCentered="0"/>
 <pageMargins left="0.35" right="0.35" top="0.55" bottom="0.55" header="0.25" footer="0.25"/>
 <pageSetup paperSize="9" orientation="${print.landscape === false ? "portrait" : "landscape"}"${print.fitWidth === false ? "" : ' fitToWidth="1" fitToHeight="0"'}/>
 <headerFooter><oddHeader>&amp;L&amp;"-,Bold"${esc(print.title || sheet.name)}&amp;R${esc(print.subtitle || "")}</oddHeader><oddFooter>&amp;LUtskriven &amp;D&amp;RSida &amp;P av &amp;N</oddFooter></headerFooter>
-${sheet.table ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : ""}
+${rel.drawing ? `<drawing r:id="${rel.drawing}"/>` : ""}
+${sheet.table ? `<tableParts count="1"><tablePart r:id="${rel.table}"/></tableParts>` : ""}
 </worksheet>`;
   }
 
@@ -277,6 +280,13 @@ ${bars}
     }
   }
 
+  /* Bild förankrad vid en cell (px → EMU). image: { bytes, width, height, col, row } (0-baserade). */
+  function drawingXml(img) {
+    const emu = (px) => Math.round(px * 9525);
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${REL_NS}"><xdr:oneCellAnchor><xdr:from><xdr:col>${img.col || 0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${img.row || 0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${emu(img.width)}" cy="${emu(img.height)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Ruttkarta" descr="${esc(img.alt || "Schematisk karta över rutten")}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(img.width)}" cy="${emu(img.height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+  }
+
   function buildParts(workbook) {
     validate(workbook);
     const parts = [];
@@ -284,15 +294,28 @@ ${bars}
     let tableId = 0;
     const tables = [];
     const extra = styleRegistry();
+    const images = [];
     sheets.forEach((sheet, i) => {
-      parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheet.layout === "board" ? boardXml(sheet, i, extra) : sheetXml(sheet, i)]);
-      if (sheet.table) {
-        tableId++;
-        tables.push(tableId);
-        parts.push([`xl/tables/table${tableId}.xml`, tableXml(sheet, tableId)]);
-        parts.push([`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL_NS}/table" Target="../tables/table${tableId}.xml"/></Relationships>`]);
+      // Relationer för bladet: tabell, hyperlänkar och bild.
+      const rels = [], rel = { links: [] };
+      const addRel = (type, target, external) => { const id = `rId${rels.length + 1}`; rels.push(`<Relationship Id="${id}" Type="${REL_NS}/${type}" Target="${esc(target)}"${external ? ' TargetMode="External"' : ""}/>`); return id; };
+      if (sheet.table) { tableId++; tables.push(tableId); rel.table = addRel("table", `../tables/table${tableId}.xml`); }
+      if (sheet.layout !== "board") {
+        for (const link of sheet.hyperlinks || []) rel.links.push({ ref: link.ref, id: addRel("hyperlink", link.url, true) });
+        if (sheet.image?.bytes) {
+          const n = images.length + 1;
+          images.push(n);
+          parts.push([`xl/media/image${n}.png`, sheet.image.bytes]);
+          parts.push([`xl/drawings/drawing${n}.xml`, drawingXml(sheet.image)]);
+          parts.push([`xl/drawings/_rels/drawing${n}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL_NS}/image" Target="../media/image${n}.png"/></Relationships>`]);
+          rel.drawing = addRel("drawing", `../drawings/drawing${n}.xml`);
+        }
       }
+      parts.push([`xl/worksheets/sheet${i + 1}.xml`, sheet.layout === "board" ? boardXml(sheet, i, extra) : sheetXml(sheet, i, rel)]);
+      if (sheet.table) parts.push([`xl/tables/table${tableId}.xml`, tableXml(sheet, tableId)]);
+      if (rels.length) parts.push([`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${PKG_REL}">${rels.join("")}</Relationships>`]);
     });
     const printTitles = sheets.map((s, i) => {
       const quoted = `'${esc(s.name).replace(/'/g, "''")}'`;
@@ -314,7 +337,7 @@ ${bars}
     parts.push(["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="${REL_NS}/extended-properties" Target="docProps/app.xml"/></Relationships>`]);
     parts.unshift(["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}${tables.map((id) => `<Override PartName="/xl/tables/table${id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`]);
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${images.length ? '<Default Extension="png" ContentType="image/png"/>' : ""}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}${images.map((n) => `<Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join("")}${tables.map((id) => `<Override PartName="/xl/tables/table${id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`]);
     return parts;
   }
 

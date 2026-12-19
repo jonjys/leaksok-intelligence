@@ -78,7 +78,7 @@
     const manual = new Map();
     for (const m of meters) {
       const l = labelOf(m);
-      if (l.type !== "new_install" || l.hidden) continue;
+      if (l.type !== "new_install" || l.hidden || l.oldMeter) continue;
       const place = streetOf.get(m.id);
       if (!place) continue;
       if (!manual.has(place.streetKey)) manual.set(place.streetKey, { street: place.street, members: [] });
@@ -87,15 +87,18 @@
 
     // 2) Automatiskt: kedjor av nya mätare med nära startdagar.
     const auto = new Map();
-    const starts = meters.map((m) => m.history?.firstDate).filter((d) => d instanceof Date);
-    if (starts.length) {
-      const firstSeen = day(starts.reduce((a, b) => (a < b ? a : b)));
+    // "Ny" räknas från den första exporten appen sett, inte från den äldsta avläsningen
+    // hos en gammal mätare: annars ser alla mätare ut att vara nya. Utan känd första export
+    // görs ingen automatisk gruppering.
+    const firstExport = /^\d{4}-\d{2}-\d{2}$/.test(options.firstExportDay || "") ? Math.floor(Date.parse(`${options.firstExportDay}T00:00:00Z`) / DAY) : null;
+    if (firstExport != null) {
+      const firstSeen = firstExport;
       if (latestDay - firstSeen >= RULES.autoMinHistoryDays) {
         const perStreet = new Map();
         for (const m of meters) {
           const start = m.history?.firstDate;
           const place = streetOf.get(m.id);
-          if (!(start instanceof Date) || !place || labelOf(m).hidden || labelOf(m).type === "new_install") continue;
+          if (!(start instanceof Date) || !place || labelOf(m).hidden || labelOf(m).oldMeter || labelOf(m).type === "new_install") continue;
           const s = day(start);
           if (s - firstSeen < RULES.autoMinGapDays || latestDay - s > RULES.autoRecentDays) continue;
           if (!perStreet.has(place.streetKey)) perStreet.set(place.streetKey, { street: place.street, list: [] });

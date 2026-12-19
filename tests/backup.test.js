@@ -37,6 +37,17 @@ test('en nyare status ersätter beslutet utan att tappa separat nyare kommentar 
   const result = Backup.merge(current, incoming).labels['1'];
   assert.equal(result.type, 'repaired'); assert.equal(result.comment, 'Ny kommentar'); assert.equal(result.hidden, true);
 });
+test('gömning med slutdatum följer med synligheten vid sammanslagning', () => {
+  const current = snapshot(), incoming = snapshot();
+  current.labels['1'] = { at: '2026-09-28', hidden: true, hiddenUntil: '2026-10-20', visibilityUpdatedAt: '2026-10-13' };
+  incoming.labels['1'] = { at: '2026-09-28', visibilityUpdatedAt: '2026-10-01' };
+  const kept = Backup.merge(current, incoming).labels['1'];
+  assert.equal(kept.hidden, true); assert.equal(kept.hiddenUntil, '2026-10-20');
+  // Den nyare backupen har tagit tillbaka mätaren: varken hidden eller slutdatum lever kvar.
+  const back = snapshot(); back.labels['1'] = { at: '2026-09-28', visibilityUpdatedAt: '2026-10-15' };
+  const restored = Backup.merge(current, back).labels['1'];
+  assert.ok(!restored.hidden && !restored.hiddenUntil);
+});
 test('en äldre kopia av samma export läggs inte till bredvid en kompletterad revision', () => {
   // Exporten importerades igen med infokod efter säkerhetskopian (revision 1).
   const stale = Backup.parse(Backup.stringify(snapshot()));

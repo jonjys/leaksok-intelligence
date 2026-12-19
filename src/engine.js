@@ -1195,7 +1195,7 @@
     results.sort((a, b) => b.sortRank - a.sortRank || String(a.address).localeCompare(String(b.address), "sv"));
     // Smart koll: vad som hänt sedan föregående export och vad kurvorna visar
     // utöver steg/steg inte. Ändrar inga kategorier.
-    const insights = Insights ? Insights.build(results, { latestExport: prepared.latestExport, placeOf }) : null;
+    const insights = Insights ? Insights.build(results, { latestExport: prepared.latestExport, placeOf, labels }) : null;
     // Lagningsminne: troliga lagningar i kurvorna, lärda av registrerade lagningar.
     let repairs = null;
     if (Repairs) {
@@ -1213,7 +1213,7 @@
     // Nya mätare på en gata: gatans median som gemensam referens.
     let newMeters = null;
     if (NewMeters) {
-      try { newMeters = NewMeters.build(results, { labels, latestExport: prepared.latestExport, placeOf }); } catch { newMeters = null; }
+      try { newMeters = NewMeters.build(results, { labels, latestExport: prepared.latestExport, placeOf, firstExportDay: prepared.exportDays?.[0] }); } catch { newMeters = null; }
       if (newMeters) for (const m of results) {
         const info = newMeters.byMeter.get(m.id);
         if (!info) continue;

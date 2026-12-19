@@ -261,7 +261,63 @@
     };
   }
 
-  function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority", population = meters, listName = "" } = {}) {
+  /* Rutt: ett blad med stoppen i körordning och ett blad med kartbild + Google Maps-länkar.
+     route = { plan (från LeakRoute.plan), image?: { bytes, width, height } }. */
+  function routeSheets(meters, labels, route) {
+    const plan = route.plan, byId = new Map(meters.map((m) => [m.id, m]));
+    const dirUrl = (s) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${s.lat.toFixed(6)},${s.lng.toFixed(6)}`)}`;
+    const stopRows = plan.order.map((s) => {
+      const m = byId.get(s.id), r = m ? rowFor(m, labels) : {};
+      return { stop: s.stop, address: s.address, serial: String(s.serial || s.id), status: r.status || "", leg: s.legMeters, total: s.cumulativeMeters, link: "Navigera hit", url: dirUrl(s), lat: +s.lat.toFixed(6), lng: +s.lng.toFixed(6), done: labels[s.id]?.fieldDone ? "Klar" : "Ej utförd", comment: labels[s.id]?.comment || "" };
+    });
+    // Mätare utan känd position kommer sist, med adressen som sökning.
+    const lost = plan.unlocated.map((s, i) => {
+      const m = byId.get(s.id), r = m ? rowFor(m, labels) : {};
+      return { stop: plan.order.length + i + 1, address: s.address, serial: String(s.serial || s.id), status: r.status || "", leg: null, total: null, link: "Sök adress", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address || "")}`, lat: null, lng: null, done: labels[s.id]?.fieldDone ? "Klar" : "Ej utförd", comment: "Position saknas – ligger sist" };
+    });
+    const rows = [...stopRows, ...lost];
+    const rutt = {
+      name: "Rutt", table: "Rutt", freeze: { rows: 1, cols: 0 }, headerHeight: 40,
+      print: { title: "LeakSök – rutt", subtitle: `${rows.length} stopp` },
+      rowRule: { key: "done", equals: "Klar" },
+      hyperlinks: rows.map((r, i) => ({ ref: `G${i + 2}`, url: r.url })),
+      columns: [
+        { header: "Stopp", key: "stop", type: "int", width: 7 },
+        { header: "Adress", key: "address", width: 30, style: "bold" },
+        { header: "Serienummer", key: "serial", width: 13, wrap: false },
+        { header: "Status", key: "status", width: 14 },
+        { header: "Från föregående (m)", key: "leg", type: "int", width: 13 },
+        { header: "Totalt (m)", key: "total", type: "int", width: 10 },
+        { header: "Karta", key: "link", width: 15, style: "link" },
+        { header: "Lat", key: "lat", type: "number", width: 10 },
+        { header: "Lng", key: "lng", type: "number", width: 10 },
+        { header: "Utförd", key: "done", width: 10.5, style: "choice", choices: ["Ej utförd", "Klar"] },
+        { header: "Kommentar", key: "comment", width: 26, style: "editable" },
+      ],
+      rows,
+    };
+    const links = plan.links.map((l) => ({ part: `Delrutt (stopp ${l.from}–${l.to})`, url: l.url, label: "Öppna i Google Maps" }));
+    const summary = [
+      { part: `${plan.order.length} stopp i körordning`, label: `ca ${plan.totalMeters >= 1000 ? `${(plan.totalMeters / 1000).toFixed(1).replace(".", ",")} km` : `${plan.totalMeters} m`} körsträcka (uppskattning: fågelväg × 1,3)`, url: "" },
+      { part: `Uppskattad tid ca ${Math.round(plan.driveMinutes)} min inklusive 4 min per stopp`, label: "", url: "" },
+      ...(plan.unlocated.length ? [{ part: `${plan.unlocated.length} mätare utan känd position ligger sist i Rutt-bladet`, label: "", url: "" }] : []),
+    ];
+    const kartRows = [...summary, ...links];
+    const karta = {
+      name: "Ruttkarta", freeze: { rows: 1, cols: 0 }, headerHeight: 30, zoom: 100,
+      print: { title: "LeakSök – ruttkarta", landscape: true },
+      hyperlinks: links.map((_, i) => ({ ref: `B${i + 2 + summary.length}`, url: links[i].url })),
+      image: route.image?.bytes ? { bytes: route.image.bytes, width: route.image.width, height: route.image.height, col: 3, row: 1, alt: `Schematisk karta över rutten, ${plan.order.length} stopp` } : null,
+      columns: [
+        { header: "Rutten", key: "part", width: 46, style: "bold" },
+        { header: "Öppna", key: "label", width: 44, cellStyle: (row) => (row.url ? "link" : "text") },
+      ],
+      rows: kartRows,
+    };
+    return [karta, rutt];
+  }
+
+  function buildWorkbook(meters, { labels = {}, exportedAt = new Date(), sort = "priority", population = meters, listName = "", route = null } = {}) {
     if (!meters.length) throw new Error("Inga mätare valda för export");
     let rows = meters.map((m) => rowFor(m, labels));
     if (sort === "address") rows = rows.sort((a, b) => String(a.address).localeCompare(String(b.address), "sv", { numeric: true }));
@@ -270,6 +326,7 @@
     return {
       title: `LeakSök arbetslista ${day}`,
       sheets: [
+        ...(route?.plan ? routeSheets(meters, labels, route) : []),
         situationBoard(meters, { labels, exportedAt, population, listName }),
         {
           name: "Arbetslista", table: "Arbetslista", freeze: { rows: 1, cols: 0 }, headerHeight: 56,

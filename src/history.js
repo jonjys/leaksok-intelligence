@@ -23,6 +23,18 @@
     const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
     return Math.round((b - a) / DAY);
   }
+  /* Arbetsdagar (mån–fre) strikt mellan två datum. Helger räknas inte som saknade. */
+  function workdaysBetween(from, to) {
+    if (!from || !to) return 0;
+    const n = calendarDays(from, to);
+    let count = 0;
+    for (let i = 1; i < n; i++) {
+      const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i).getDay();
+      if (d !== 0 && d !== 6) count++;
+    }
+    return count;
+  }
+  function isWorkday(date) { const d = date.getDay(); return d !== 0 && d !== 6; }
   function finite(value) {
     if (value == null || value === "") return null;
     const number = Number(value);
@@ -206,12 +218,16 @@
       seen.add(key); return true;
     });
     const expectedDays = calendarDays(from, to) + 1;
+    let expectedWorkdays = 0;
+    for (let i = 0; i < expectedDays; i++) if (isWorkday(new Date(from.getFullYear(), from.getMonth(), from.getDate() + i))) expectedWorkdays++;
+    const workdayReadings = included.filter(isWorkday).length;
     let maxGap = 0;
     for (let i = 1; i < included.length; i++) maxGap = Math.max(maxGap, calendarDays(included[i - 1], included[i]));
     return { readingDays: included.length, expectedDays, missingDays: Math.max(0, expectedDays - included.length),
-      coverage: included.length / expectedDays, maxGap, from, to };
+      coverage: included.length / expectedDays, maxGap, from, to,
+      expectedWorkdays, workdayReadings, missingWorkdays: Math.max(0, expectedWorkdays - workdayReadings) };
   }
 
-  return { buildHistories, summarize, compare, coverage, dayKey, calendarDays, validDate };
+  return { buildHistories, summarize, compare, coverage, dayKey, calendarDays, workdaysBetween, isWorkday, validDate };
 }));
 
