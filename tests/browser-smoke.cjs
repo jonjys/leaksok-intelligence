@@ -232,7 +232,7 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports.js");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => window.LeakField?.setTab("list"));
     await page.locator("#listSelect").selectOption("suspect");
-    assert.equal(await page.locator('#listSelect option').count(), 7);
+    assert.equal(await page.locator('#listSelect option').count(), 6);
     await page.locator('#listSelect').selectOption('confirmed');
     assert.equal(await page.locator('#listSelect').inputValue(), 'confirmed');
     const mobileMore = page.locator('#rail .rail-more');

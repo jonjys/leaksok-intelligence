@@ -6,7 +6,7 @@
   root.LeakReviewPlan = api;
 }(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const MAX_CASES = 24;
-  const ALGORITHM = 'review-20261202-smart';
+  const ALGORITHM = 'review-20261222-round';
   const MAX_RELATIONS = 36;
   const FIELD_PREVIEW = 5;
   const VENDOR_RESERVE = 8;
@@ -17,7 +17,7 @@
   // Smygande, återkommande och igen efter lagning syns dåligt i dagens siffror
   // men är läckmönster. Två platser reserveras för dem.
   const SLOW_RESERVE = 2;
-  const SLOW = ['creeping', 'recurring', 'releak'];
+  const SLOW = ['creeping', 'recurring', 'releak', 'repair_reopened'];
   const slowPattern = m => (m.insights || []).some(i => SLOW.includes(i.code));
   const stockholm = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" });
   const dayKey = (date = new Date()) => stockholm.format(date);
@@ -108,10 +108,93 @@
     return `${ALGORITHM}|${digest([context.latestExport || null, context.coordinatesKey || '', values])}`;
   }
 
+  // Dagens urval gäller nätet. Explicit valda fall kan granskas separat.
+  function networkCase(m) {
+    const c = m.codes || {};
+    return supplySide(m) && !["ignored","confirmed","repaired","noise","seasonal","stale_contact"].includes(m.category)
+      && !c.dry && !c.leak && !c.burst && !c.afterMeterText && !c.minimumFlowContinuous && !c.alwaysFlow;
+  }
+  function candidate(m, labels) {
+    return available(m, labels) && networkCase(m) && fresh(m)
+      && (m.category === "dispatch" || fieldCheck(m, labels) || m.isNewToday || m.category === "suspect_auto"
+        || pooledPeak(m, ["main_line","shared_source","single_source"]) || slowPattern(m));
+  }
+
+  // Ett stopp per adress eller sammanhängande signal. En bred driftändring
+  // binder inte ihop oberoende stopp. Gruppera före begränsning av antalet.
+  function round(meters, labels = {}, ai = null) {
+    const reviews = new Map((ai?.phase === "ranked" && !ai.changed ? ai.ranking || [] : [])
+      .filter(r => r.traceable && Number.isSafeInteger(r.rank) && r.rank > 0).map(r => [r.id, r]));
+    const owners = new Map(), parent = new Map();
+    function root(id) {
+      while (parent.get(id) !== id) {
+        parent.set(id, parent.get(parent.get(id)));
+        id = parent.get(id);
+      }
+      return id;
+    }
+    function join(key, id) {
+      if (!owners.has(key)) owners.set(key, id);
+      else parent.set(root(id), root(owners.get(key)));
+    }
+    const rows = [];
+    for (const m of meters) {
+      if (!available(m, labels) || !networkCase(m) || !fresh(m) || !Number.isFinite(m.latest.value)) continue;
+      const area = m.areaSignal, pool = m.pooledSignal;
+      const repeated = area?.stage === "repeated" && !area.broad;
+      const shared = pool?.strength >= POOLED_MIN_STRENGTH && ["main_line","shared_source"].includes(pool.type);
+      if (!candidate(m, labels) && !shared) continue;
+      const address = String(m.address || m.id).trim().replace(/\s+/g," ").toLocaleLowerCase("sv-SE");
+      parent.set(m.id, m.id);
+      join("address:" + address, m.id);
+      if (repeated && area.id) join("area:" + area.id, m.id);
+      if (shared && pool.id) join("pool:" + pool.id, m.id);
+
+      const evidence = m.upFinding, per = evidence?.persistence;
+      const contrary = (m.insights || []).find(i => i.group === "not_leak");
+      const conflict = contrary || area?.broad || pool?.type === "area_change" || m.intermittent;
+      const manual = (labels[m.id] || m.label)?.type === "manual_dispatch";
+      const sustained = per?.n >= 5 && per.days >= 4 && per.coverage >= .65;
+      const ready = m.category === "dispatch" && m.field?.state === "ready" && (manual || !conflict);
+      const review = reviews.get(m.id);
+      const reasons = [];
+      if (manual) reasons.push("Manuellt vald för fältkontroll");
+      if (Number.isFinite(evidence?.ref?.level) && Number.isFinite(evidence.now?.level)) {
+        const fmt = n => n.toLocaleString("sv-SE", {maximumFractionDigits:1});
+        reasons.push(`Nivå ${fmt(evidence.ref.level)} → ${fmt(evidence.now.level)}${per?.n ? ` · ${per.n} avläsningar på ${per.days} dagar` : ""}`);
+      }
+      if (m.learnedLeakMatch) reasons.push("Liknar en tidigare registrerad läcka");
+      if (conflict) reasons.push(contrary?.tag || "Kontrollera möjlig driftstörning");
+      const score = (m.priority || 0) + (repeated || shared ? 22 : 0) + (sustained ? 14 : 0)
+        + (m.learnedLeakMatch ? 9 : 0) + (m.codes?.acousticLeak ? 6 : 0) + (manual ? 8 : 0)
+        + (review ? Math.max(0, 18 - review.rank) : 0) - (conflict ? 45 : 0);
+      const check = repeated || shared || sustained || slowPattern(m) || pooledPeak(m, ["single_source"])
+        || m.category === "dispatch" || (m.category === "suspect_auto" && (evidence || vendor(m) || m.codes?.acousticLeak));
+      rows.push({meter:m, address, ready, check, score, review, reason:reasons.join(" · ") || m.summary || m.field?.reason,
+        next: conflict ? "Uteslut pump, värme och driftändringar." : ready ? "Lyssna vid mätare och servisventil." :
+          m.field?.reason || "Jämför med nästa avläsning och grannarna."});
+    }
+    const groups = new Map(), stops = [], checks = [];
+    for (const row of rows) {
+      const key = root(row.meter.id);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    rows.sort((a,b) => Number(b.ready)-Number(a.ready) || b.score-a.score || a.address.localeCompare(b.address,"sv",{numeric:true}) || String(a.meter.id).localeCompare(String(b.meter.id)));
+    for (const row of rows) {
+      const key = root(row.meter.id), group = groups.get(key);
+      if (!group || (!row.ready && !row.check)) continue;
+      groups.delete(key);
+      const buildings = new Set(group.map(x => x.address)).size;
+      const peers = [row.meter.id, ...group.filter(x=>x!==row).map(x=>x.meter.id)];
+      const next = buildings >= 2 ? "Jämför grannarna och kontrollera gemensam ledning." : row.next;
+      (row.ready ? stops : checks).push({...row, buildings, peers, next});
+    }
+    return {stops:stops.slice(0,8), checks:checks.slice(0,3), total:stops.length};
+  }
+
   function shortlist(meters, mode = "daily", labels = {}) {
-    const eligible = meters.filter(m => mode === "selection" ? hasHistory(m)
-      : available(m, labels) && supplySide(m) && (m.category === "dispatch" || (fresh(m) && !m.codes?.dry
-        && (fieldCheck(m, labels) || m.isNewToday || m.category === "suspect_auto")))).sort((a, b) => rank(a, b, labels));
+    const eligible = meters.filter(m => mode === "selection" ? hasHistory(m) : candidate(m, labels)).sort((a, b) => rank(a, b, labels));
     // A vendor's current recommendations must not disappear behind hundreds
     // of local checks. Reserve a bounded share, keeping our own assessment.
     const recommendations = mode === 'daily' ? diverse(eligible.filter(vendor).sort((a,b)=>a.excel.interestRank-b.excel.interestRank||rank(a,b,labels)), VENDOR_RESERVE) : [];
@@ -158,9 +241,9 @@
       const item = cases.get(id), local = links.get(id), meter = local && byId.get(local.id);
       return item && !item.untraceable && item.evidenceIds?.length && meter
         && !(labels[meter.id]?.hidden ?? meter.label?.hidden)
-        && !['ignored', 'repaired'].includes(meter.category) ? [meter.id] : [];
+        && networkCase(meter) && (!meter.latest || fresh(meter)) ? [meter.id] : [];
     }))].slice(0, FIELD_PREVIEW);
   }
-  return { ALGORITHM, MAX_CASES, recent, supplySide, MAX_RELATIONS, FIELD_PREVIEW, dayKey, fieldCheck, fieldOrder, fieldPreview, contextKey, shortlist, memory, actionable };
+  return { ALGORITHM, MAX_CASES, recent, supplySide, MAX_RELATIONS, FIELD_PREVIEW, dayKey, fieldCheck, fieldOrder, fieldPreview, contextKey, round, shortlist, memory, actionable };
 }));
 
