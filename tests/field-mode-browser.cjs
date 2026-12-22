@@ -34,6 +34,10 @@ const {buildDailyExports,toCsv}=require('./fixtures/synthetic-exports');
     }
     const first=await page.locator('.today-card').first().boundingBox();
     assert.ok(first.y<844-120,'Första mätarkortet syns utan att scrolla');
+    await page.locator('#today .field-round').click();
+    assert.ok(await page.locator('#roundDialog').isVisible());
+    assert.ok(await page.locator('#roundDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.locator('#roundDialog [data-close]').click();
     for(const hidden of ['#brief','.toolbar','.workspace','.top-actions'])assert.equal(await page.locator(hidden).isVisible(),false,`${hidden} döljs på Idag`);
     const counts=await page.evaluate(()=>({dispatch:state.meters.filter(m=>m.category==='dispatch').length,fresh:state.meters.filter(m=>LeakApp.inList(m,'fresh')).length}));
     assert.equal(await page.locator('.blk.red b').textContent(),String(counts.dispatch));

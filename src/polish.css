@@ -222,3 +222,26 @@ body.has-focus .page-hint, body.has-focus .page-eyebrow { display: none; }
   #roundDialog button { min-height:40px; }
   #roundDialog footer button { flex:auto; }
 }
+@media(max-width:760px) {
+  #today .today-head { padding:12px 14px; background:linear-gradient(110deg,#103345,#075357); border:0; }
+  #today .today-head h2 { font-size:26px; letter-spacing:-.7px; margin:4px 0; line-height:1.1; }
+  #today .today-head p { font-size:13px; }
+  #today .today-head .kicker, #today .today-digest > p { font-size:11px; color:#b6f6e8; }
+  #today .today-digest { margin-top:8px; }
+  #today .today-digest .dg { min-height:54px; padding:6px; border-radius:9px; }
+  #today .today-digest .dg b { font-size:22px; }
+  #today .today-blocks { padding:9px 12px 0; gap:5px; }
+  #today .today-blocks .blk { min-height:60px; padding:7px; font-size:11px; border-radius:10px; }
+  #today .today-blocks .blk b { font-size:25px; }
+  #today .field-round { width:calc(100% - 24px); margin:7px 12px; }
+  #today .today-sec { padding:6px 14px 0; font-size:12px; }
+  #today .today-card { margin:8px 12px; border-left-width:5px; border-radius:12px; }
+}
+
+@media(max-width:760px) {
+  #today .today-blocks .blk, #today .today-card { border-top:0; border-right:0; border-bottom:0; box-shadow:0 2px 6px #14304718; }
+  #today .today-blocks .blk { border-left:0; }
+  #today .today-blocks .blk.red { color:#9e2925; background:#ffedeb; }
+  #today .today-blocks .blk.amber { color:#714717; background:#fff1d2; }
+  #today .today-blocks .blk.ink { color:#123e50; background:#e2f1f5; }
+}
