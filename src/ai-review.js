@@ -311,6 +311,7 @@
   function updateControls() {
     refreshBadge();
     root.LeakField?.render?.();
+    root.LeakApp?.refreshRound?.();
     if (!active || !dialog.open) return;
     const daily = active.kind === 'daily', s = workspace();
     const disposition = daily && s ? dailyDisposition(s) : 'start';

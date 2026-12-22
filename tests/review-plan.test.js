@@ -158,3 +158,40 @@ test('Smygande och återkommande ökningar får två egna platser i dagens plan'
   assert.equal(plan.slowSelected, 2);
   assert.equal(plan.meters.length, 24);
 });
+
+const stop = (i,opts={}) => meter(i,{category:"dispatch",field:{state:"ready"},latest:{value:23,ageDays:0},...opts});
+test("Dagens runda: överlappande områden, samma adress och dold granne",()=>{
+  const areaSignal = {id:"a",stage:"repeated"};
+  const pooledSignal = {id:"p",type:"main_line",strength:8,role:"peak"};
+  const data = [stop(1,{areaSignal}),stop(2,{areaSignal,pooledSignal}),stop(3,{pooledSignal}),stop(4,{address:" testvägen 3 TUMBA "}),stop(5,{areaSignal})];
+  const r = Plan.round(data,{"5":{hidden:true}});
+  assert.equal(r.stops.length,1);
+  assert.equal(r.stops[0].buildings,3);
+  assert.equal(r.stops[0].peers.length,4);
+  assert.equal(Plan.round(data.map(m=>({...m,areaSignal:{...areaSignal,broad:true}}))).stops.length,0);
+});
+test("Aktuell spårbar AI får påverka ordningen men inte befordra osäkra fall",()=>{
+  const data=[stop(1),stop(2),stop(3,{category:"suspect_auto",field:{state:"check"},upFinding:{type:"new_signal"},priority:100})];
+  const ai={phase:"ranked",ranking:[{id:"3",rank:1,traceable:true},{id:"1",rank:2,traceable:true}]};
+  const r=Plan.round(data,{},ai);
+  assert.deepEqual(r.stops.map(x=>x.meter.id),["1","2"]);
+  assert.equal(r.checks[0].meter.id,"3");
+  assert.equal(Plan.round(data,{},{...ai,changed:true}).stops[0].meter.id,"2");
+  ai.ranking[1].traceable=false;
+  assert.equal(Plan.round(data,{},ai).stops[0].meter.id,"2");
+  assert.equal(Plan.round(Array.from({length:20},(_,i)=>stop(i))).stops.length,8);
+});
+test("Inga driftkoder, avslutade beslut eller gamla värden i automatisk runda",()=>{
+  const data=[...["dry","leak","burst","afterMeterText","alwaysFlow","minimumFlowContinuous"].map((k,i)=>stop(i,{codes:{[k]:true}})),
+    ...["confirmed","repaired","ignored","noise","seasonal","customer_side","always_flow"].map((category,i)=>stop(i+10,{category,isNewToday:true})),
+    stop(21,{latest:{ageDays:6,value:200}}),stop(22,{history:{missedExports:1}})];
+  assert.deepEqual(Plan.round(data),{stops:[],checks:[],total:0});
+  assert.equal(Plan.shortlist(data).meters.length,0);
+});
+test("Små samstämmiga ökningar kvalificerar för granskning utan att skapa fältbeslut",()=>{
+  const data=[1,2,3].map(i=>stop(i,{category:"normal",field:null,pooledSignal:{type:"main_line",id:"p",role:i===1?"peak":"member",strength:7}}));
+  assert.deepEqual(Plan.shortlist(data).meters.map(m=>m.id),["1"]);
+  const r=Plan.round(data);
+  assert.equal(r.stops.length,0);
+  assert.equal(r.checks[0].buildings,3);
+});

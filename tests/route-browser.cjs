@@ -76,11 +76,16 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports");
     await page.locator('#contextMenu [data-menu="old"]').click();
     assert.equal(await page.evaluate((id) => state.labels[id].oldMeter, ids[2]), true);
     assert.ok(await page.locator(`#rows tr[data-id="${ids[2]}"] .smart-tag`, { hasText: "Gammal mätare" }).first().isVisible(), "taggen syns i listan");
-    // Bästa passet väljer kandidater, markerar dem och öppnar rutten.
-    await page.locator('#selectionBar [data-sel="pass"]').click();
+    // Bästa passet utgår från rundan och rör inte markeringarna.
+    await page.locator("#startRound").click();
+    const stops = await page.locator("#roundDialog .stop-card:not(.wait)").count();
+    assert.ok(stops > 0);
+    await page.locator("#roundDialog [data-round-save]").click();
+    assert.equal(await page.evaluate(()=>state.tripList.length),stops);
+    await page.locator("#roundDialog [data-round-near]").click();
     await page.locator("#routeDialog .route-map svg").waitFor({ timeout: 60000 });
     assert.match(await page.locator("#routeTitle").innerText(), /^Bästa passet · \d+ mätare/);
-    assert.ok(await page.evaluate(() => state.marked.size) >= 1);
+    assert.equal(await page.evaluate(() => state.marked.size),0);
     assert.deepEqual(errors, []);
     console.log("route-browser: ok");
   } finally { await browser.close(); server.close(); }

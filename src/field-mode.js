@@ -344,8 +344,9 @@
         <button type="button" class="blk amber" data-f="list" data-target="fresh"><b>${num(freshCount)}</b>Nytt 14 d</button>
         <button type="button" class="blk ink" data-f="list" data-target="worklist"><b>${num(s.tripList.filter((e) => s.byId.has(e.id)).length)}</b>I listan</button>
       </div>
+      <button type="button" data-round class="field-round">Dagens runda <span>Visa stopp →</span></button>
       ${aiHtml}
-      ${shown.length ? `<p class="today-sec">Börja här</p>${shown.map((c) => c.html).join("")}` : `<p class="today-sec">Inga Åk ut eller nya ökningar de senaste 14 dagarna.</p>`}
+      ${shown.length ? `<p class="today-sec">Signaler att granska</p>${shown.map((c) => c.html).join("")}` : `<p class="today-sec">Inga Åk ut eller nya ökningar de senaste 14 dagarna.</p>`}
       ${smartHtml(s, a)}
       ${ongoingHtml}
       ${leakHtml}
