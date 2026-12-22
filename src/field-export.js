@@ -298,7 +298,7 @@
     };
     const links = plan.links.map((l) => ({ part: `Delrutt (stopp ${l.from}–${l.to})`, url: l.url, label: "Öppna i Google Maps" }));
     const summary = [
-      { part: `${plan.order.length} stopp i körordning`, label: `ca ${plan.totalMeters >= 1000 ? `${(plan.totalMeters / 1000).toFixed(1).replace(".", ",")} km` : `${plan.totalMeters} m`} körsträcka (uppskattning: fågelväg × 1,3)`, url: "" },
+      { part: `${plan.order.length} stopp i körordning`, label: `ca ${plan.totalMeters >= 1000 ? `${(plan.totalMeters / 1000).toFixed(1).replace(".", ",")} km` : `${plan.totalMeters} m`} körsträcka (${plan.road ? "OSRM · © OpenStreetMap" : "uppskattning: fågelväg × 1,3"})`, url: "" },
       { part: `Uppskattad tid ca ${Math.round(plan.driveMinutes)} min inklusive 4 min per stopp`, label: "", url: "" },
       ...(plan.unlocated.length ? [{ part: `${plan.unlocated.length} mätare utan känd position ligger sist i Rutt-bladet`, label: "", url: "" }] : []),
     ];

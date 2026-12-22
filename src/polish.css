@@ -112,14 +112,14 @@ button, .btn, summary, select, input { transition: background-color .15s ease, b
 @media (max-width: 760px) { .context-menu button[role="menuitem"], .context-menu .menu-decisions summary { min-height: 44px; display: flex; align-items: center; } .sel-actions .wide-only { display: none; } }
 
 /* ---------- Rutt-dialog ---------- */
-.route-dialog { width: min(920px, calc(100vw - 24px)); }
+.route-dialog { width: min(1320px, calc(100vw - 24px)); }
 .route-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
 .route-stats > div { background: var(--surface-2, #f3f6f9); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: grid; }
 .route-stats b { font-size: 20px; line-height: 1.2; }
 .route-stats span { font-size: 12px; color: var(--muted); }
 .route-stats .good b { color: #1f7a3d; }
 .route-map { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f7f9fb; }
-.route-map svg { display: block; width: 100%; height: auto; }
+.route-map.route-offline > svg { display: block; width: 100%; height: auto; }
 .route-start { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
 .route-start button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 700; }
 .route-stops { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; max-height: 38vh; overflow: auto; }
@@ -244,4 +244,42 @@ body.has-focus .page-hint, body.has-focus .page-eyebrow { display: none; }
   #today .today-blocks .blk.red { color:#9e2925; background:#ffedeb; }
   #today .today-blocks .blk.amber { color:#714717; background:#fff1d2; }
   #today .today-blocks .blk.ink { color:#123e50; background:#e2f1f5; }
+}
+
+/* Gator och körordning delar samma höjd på kontorsskärmen. */
+#routeDialog { --map-h:clamp(280px,49dvh,650px); color:#102f40; }
+#routeDialog .dialog-head h2 { font-size:clamp(18px,2vw,24px); color:#133d4b; }
+#routeDialog .route-start { align-items:center; margin:8px 0 12px; }
+#routeDialog .route-links { margin:0 0 0 auto; }
+#routeDialog .route-links a { background:#e9f4f4; color:#005c60; font-weight:700; font-size:13px; }
+.route-layout { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr); align-items:start; gap:14px; }
+.route-layout.no-map { display:block; }
+.route-canvas { position:relative; isolation:isolate; }
+.route-map { height:var(--map-h); background:#e5edf0; }
+.route-map.route-offline > svg { height:100%; }
+#routeDialog [data-fit] { position:absolute; top:10px; right:10px; z-index:500; background:white; box-shadow:0 2px 6px #17375127; font-size:12px; }
+#routeDialog .route-pin, #routeDialog button.route-n {
+  display:grid; place-items:center; border-radius:50%; font:bold 14px/1 system-ui;
+  color:white; background:#0b4961; border:2px solid white; box-shadow:0 2px 5px #0e324c55;
+  padding:0; width:32px; height:32px; min-height:0;
+}
+#routeDialog .route-pin.last, #routeDialog [data-stop]:not(:has(~ [data-stop])) .route-n { background:#b33637; }
+#routeDialog .route-pin.first, #routeDialog [data-stop="1"] .route-n { background:#027453; }
+#routeDialog .route-pin:hover, #routeDialog button.route-n:hover { outline:3px solid #78bdec; }
+.route-pane .road-note, .route-pane .tile-warning { color:#435d6b; font-size:13px; line-height:1.35; margin:6px 0 1px; }
+.route-pane .tile-warning { color:#8c5008; }
+.route-layout .route-stops { max-height:var(--map-h); align-content:start; margin:0; gap:6px; }
+.route-layout .route-stops li { grid-template-columns:34px minmax(0,1fr) auto; gap:7px; padding:10px 8px; overflow-wrap:anywhere; font-size:14px; }
+.route-layout .route-stops .route-current { background:#e8f7f5; border-color:#4ca99d; }
+#routeDialog .route-stops .link { font-size:13px; color:#056060; }
+@media(max-width:850px) {
+  #routeDialog { --map-h:clamp(255px,40dvh,420px); }
+  .route-layout { display:block; }
+  .route-layout .route-stops { max-height:none; margin-top:12px; }
+  #routeDialog .route-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  #routeDialog .route-stats>div { padding:5px 8px; }
+  #routeDialog .route-stats b { font-size:17px; }
+  #routeDialog .route-start { gap:5px; }
+  #routeDialog .route-links { margin:0; }
+  #routeDialog .route-start button { padding:6px; font-size:12px; min-height:40px; }
 }

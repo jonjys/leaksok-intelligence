@@ -112,3 +112,27 @@ test("Läcksökarpass utan positioner ger de högsta poängen, och tom lista ger
   assert.deepEqual(Route.pickPass([{ id: "a", score: 3 }, { id: "b", score: 9 }, { id: "c", score: 5 }], { max: 2 }).map((c) => c.id), ["b", "c"]);
   assert.deepEqual(Route.pickPass([]), []);
 });
+
+test("Körväg följer stoppordningen, med eller utan GPS, och avvisar ofullständiga svar",()=>{
+  for (const start of [null, {lat:59.19,lng:17.81}]) {
+    const plan=Route.plan(line.slice(0,3),{start});
+    const points=start?[start,...plan.order]:plan.order;
+    const url=Route.roadUrl(plan);
+    assert.ok(url.includes(points.map(p=>p.lng.toFixed(5)+","+p.lat.toFixed(5)).join(";")));
+    assert.ok(!url.includes("GATAN"));
+    const data={code:"Ok",waypoints:points.map(()=>({distance:12})),routes:[{
+      geometry:{coordinates:points.map(p=>[p.lng,p.lat])},legs:points.slice(1).map(()=>({distance:1200,duration:180}))}]};
+    const result=Route.withRoad(plan,data);
+    assert.deepEqual(result.order.map(s=>s.id),plan.order.map(s=>s.id));
+    assert.equal(result.order[0].legMeters,start?1200:0);
+    assert.equal(result.totalMeters,start?3600:2400);
+    assert.equal(result.driveMinutes,start?21:18);
+    assert.match(Route.svg(result),/OSRM/);
+    data.waypoints[1].distance=400;
+    assert.equal(Route.withRoad(plan,data),null);
+    data.waypoints[1].distance=2;
+    data.routes[0].legs.pop();
+    assert.equal(Route.withRoad(plan,data),null);
+  }
+  assert.equal(Route.roadUrl(Route.plan(line.slice(0,1))),null);
+});

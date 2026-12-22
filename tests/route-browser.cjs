@@ -23,15 +23,33 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports");
     assert.ok(await page.locator("#rows tr.row").count() > 3, "Visa alla återställer listan");
     await page.locator('#selectionBar button.wide-only[data-sel="only"]').click();
 
+    // Bekräfta att koordinater skickas först efter aktivt vägval.
+    const roads=[];
+    await page.route("https://routing.openstreetmap.de/**",route=>{
+      const url = new URL(route.request().url());
+      roads.push(url.href);
+      const points=url.pathname.split("/").pop().split(";").map(pair=>pair.split(",").map(Number));
+      return route.fulfill({json:{code:"Ok",waypoints:points.map(()=>({distance:5})),routes:[{
+        geometry:{coordinates:points},legs:points.slice(1).map(()=>({distance:1650,duration:240}))}]}});
+    });
     // Rutt-dialogen.
     await page.locator('#selectionBar [data-sel="route"]').first().click();
-    await page.locator("#routeDialog .route-map svg").waitFor({ timeout: 60000 });
-    const info = await page.evaluate(() => ({ stops: document.querySelectorAll("#routeDialog .route-stops li").length, nums: [...document.querySelectorAll("#routeDialog .route-map svg text")].map((t) => t.textContent).filter((t) => /^\d+$/.test(t)) }));
+    await page.locator("#routeDialog .route-map .route-pin.first").waitFor({ timeout: 60000 });
+    const info = await page.evaluate(() => ({ stops: document.querySelectorAll("#routeDialog .route-stops li").length, nums: [...document.querySelectorAll("#routeDialog .route-map .route-pin")].map((t) => t.textContent).filter((t) => /^\d+$/.test(t)) }));
     assert.equal(info.stops, 3);
     assert.deepEqual(info.nums, ["1", "2", "3"]);
     const links = await page.locator("#routeDialog .route-links a").evaluateAll((a) => a.map((x) => x.href));
     assert.ok(links.length >= 1 && links.every((h) => h.startsWith("https://www.google.com/maps/dir/")));
 
+    assert.equal(roads.length,0);
+    await page.locator('#routeDialog [data-stop="2"] button').click();
+    assert.ok(await page.locator("#routeDialog .leaflet-popup").isVisible());
+    await page.locator('#routeDialog [data-fit]').click();
+    await page.locator('#routeDialog [data-route="road"]').click();
+    await page.waitForFunction(()=>document.querySelector("#roadNote")?.textContent.includes("Blå linje"));
+    assert.equal(roads.length,1);
+    assert.match(await page.locator(".route-stats").innerText(),/3,3 km/);
+    assert.ok(await page.locator('#routeDialog .leaflet-overlay-pane path[stroke="#155ed4"]').count());
     // Excel med bild och länkar laddas ner.
     const [download] = await Promise.all([page.waitForEvent("download"), page.locator('#routeDialog [data-route="excel"]').click()]);
     assert.match(download.suggestedFilename(), /^Leaksok-Rutt-.*-3-matare\.xlsx$/);
@@ -83,9 +101,21 @@ const { buildDailyExports, toCsv } = require("./fixtures/synthetic-exports");
     await page.locator("#roundDialog [data-round-save]").click();
     assert.equal(await page.evaluate(()=>state.tripList.length),stops);
     await page.locator("#roundDialog [data-round-near]").click();
-    await page.locator("#routeDialog .route-map svg").waitFor({ timeout: 60000 });
+    await page.locator("#routeDialog .route-map .route-pin.first").waitFor({ timeout: 60000 });
     assert.match(await page.locator("#routeTitle").innerText(), /^Bästa passet · \d+ mätare/);
     assert.equal(await page.evaluate(() => state.marked.size),0);
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({latitude:59.2,longitude:17.8});
+    await page.locator('#routeDialog [data-route="near-me"]').click();
+    await page.locator('#routeDialog [data-route="near-me"][aria-pressed=true]').waitFor();
+    assert.equal(roads.length,1);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.locator("#routeDialog").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.route("https://routing.openstreetmap.de/**",route=>route.fulfill({status:503,body:""}));
+    await page.waitForTimeout(1150);
+    await page.locator('#routeDialog [data-route="road"]').click();
+    await page.waitForFunction(()=>document.querySelector("#roadNote")?.textContent.includes("Körväg saknas"));
+    assert.ok(await page.locator("#routeDialog .route-pin.first").isVisible());
     assert.deepEqual(errors, []);
     console.log("route-browser: ok");
   } finally { await browser.close(); server.close(); }
