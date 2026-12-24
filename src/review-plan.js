@@ -6,7 +6,7 @@
   root.LeakReviewPlan = api;
 }(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const MAX_CASES = 24;
-  const ALGORITHM = 'review-20261222-round';
+  const ALGORITHM = 'review-20261224-street';
   const MAX_RELATIONS = 36;
   const FIELD_PREVIEW = 5;
   const VENDOR_RESERVE = 8;
@@ -39,10 +39,11 @@
   const pooledPeak = (m, kinds) => m.pooledSignal?.role === 'peak' && m.pooledSignal.strength >= POOLED_MIN_STRENGTH && kinds.includes(m.pooledSignal.type);
   const areaCheck = m => !!m.areaSignal && !['dispatch', 'confirmed', 'repaired', 'ignored', 'noise', 'seasonal', 'customer_side', 'always_flow', 'stale_contact'].includes(m.category);
   const fieldCheck = (m, labels = {}) => available(m, labels) && (m.field?.state === "check" || areaCheck(m));
+  const streetWeight = m => m.areaSignal?.street?.priority ? m.areaSignal.street.weight : 0;
   const fieldOrder = (a, b) => {
     const wait = m => (m.field?.blockers || []).reduce((n, b) => n + ({ fresh: 4, dry: 4, coverage: 3, repeat: 2, size: 2, drift: 1, support: 1 }[b.key] || 1), 0);
     const area = m => !m.areaSignal?.broad ? m.areaSignal?.stage === 'repeated' ? 2 : areaCheck(m) ? 1 : 0 : 0;
-    return area(b) - area(a) || wait(a) - wait(b) || b.priority - a.priority || String(a.address).localeCompare(String(b.address), "sv", { numeric: true });
+    return area(b) - area(a) || streetWeight(b) - streetWeight(a) || wait(a) - wait(b) || b.priority - a.priority || String(a.address).localeCompare(String(b.address), "sv", { numeric: true });
   };
   // Åk ut, fältkontroller, ökningar som började senaste 14 dagarna, nya i dag,
   // därefter de starkaste pågående ökningarna. Kundsidan sist (bara vid urval).
@@ -101,7 +102,7 @@
       m.id, m.address, seriesKey(context.histories?.get(m.id)?.series || m.series || []),
       m.category, m.priority, m.latest, m.excel, m.codes, m.history, m.interference,
       decision(context.labels?.[m.id] || m.label || {}),
-      m.areaSignal ? [m.areaSignal.id, m.areaSignal.stage, m.areaSignal.basis, m.areaSignal.broad, m.areaSignal.stats, m.areaSignal.neighborhood] : null,
+      m.areaSignal ? [m.areaSignal.id, m.areaSignal.stage, m.areaSignal.basis, m.areaSignal.broad, m.areaSignal.stats, m.areaSignal.neighborhood, m.areaSignal.street] : null,
       m.pooledSignal ? [m.pooledSignal.id, m.pooledSignal.type, m.pooledSignal.role, m.pooledSignal.strength, m.pooledSignal.members, m.pooledSignal.delta, m.pooledSignal.base] : null,
       (m.insights || []).map(i => i.code),
     ]);
@@ -158,19 +159,22 @@
       const ready = m.category === "dispatch" && m.field?.state === "ready" && (manual || !conflict);
       const review = reviews.get(m.id);
       const reasons = [];
+      if (streetWeight(m)) reasons.push(`Möjlig huvudledning · +${Math.round(area.stats.medianPct * 100)} % i median på ${area.buildingCount} adresser · ${area.stats.simultaneousDays} gemensamma dagar`);
       if (manual) reasons.push("Manuellt vald för fältkontroll");
       if (Number.isFinite(evidence?.ref?.level) && Number.isFinite(evidence.now?.level)) {
         const fmt = n => n.toLocaleString("sv-SE", {maximumFractionDigits:1});
-        reasons.push(`Nivå ${fmt(evidence.ref.level)} → ${fmt(evidence.now.level)}${per?.n ? ` · ${per.n} avläsningar på ${per.days} dagar` : ""}`);
+        reasons.push(`Nivå ${fmt(evidence.ref.level)} → ${fmt(evidence.now.level)}${per?.n ? ` · ${per.n} avläsningar på ${per.days} ${per.days === 1 ? "dag" : "dagar"}` : ""}`);
       }
       if (m.learnedLeakMatch) reasons.push("Liknar en tidigare registrerad läcka");
       if (conflict) reasons.push(contrary?.tag || "Kontrollera möjlig driftstörning");
-      const score = (m.priority || 0) + (repeated || shared ? 22 : 0) + (sustained ? 14 : 0)
+      // Procent väger tyngre än den enskilda mätarens poäng inom samma beredskapsnivå.
+      const weight = conflict ? 0 : streetWeight(m);
+      const score = (weight ? (m.priority || 0) * .35 + weight + 45 : (m.priority || 0)) + (repeated || shared ? 22 : 0) + (sustained ? 14 : 0)
         + (m.learnedLeakMatch ? 9 : 0) + (m.codes?.acousticLeak ? 6 : 0) + (manual ? 8 : 0)
         + (review ? Math.max(0, 18 - review.rank) : 0) - (conflict ? 45 : 0);
       const check = repeated || shared || sustained || slowPattern(m) || pooledPeak(m, ["single_source"])
         || m.category === "dispatch" || (m.category === "suspect_auto" && (evidence || vendor(m) || m.codes?.acousticLeak));
-      rows.push({meter:m, address, ready, check, score, review, reason:reasons.join(" · ") || m.summary || m.field?.reason,
+      rows.push({meter:m, address, ready, check, score, review, conflict: !!conflict, reason:reasons.join(" · ") || m.summary || m.field?.reason,
         next: conflict ? "Uteslut pump, värme och driftändringar." : ready ? "Lyssna vid mätare och servisventil." :
           m.field?.reason || "Jämför med nästa avläsning och grannarna."});
     }
@@ -187,7 +191,7 @@
       groups.delete(key);
       const buildings = new Set(group.map(x => x.address)).size;
       const peers = [row.meter.id, ...group.filter(x=>x!==row).map(x=>x.meter.id)];
-      const next = buildings >= 2 ? "Jämför grannarna och kontrollera gemensam ledning." : row.next;
+      const next = buildings >= 2 && !row.conflict ? "Jämför grannarna och kontrollera gemensam ledning." : row.next;
       (row.ready ? stops : checks).push({...row, buildings, peers, next});
     }
     return {stops:stops.slice(0,8), checks:checks.slice(0,3), total:stops.length};
@@ -202,6 +206,15 @@
     // Gemensamma ökningar får några egna platser så att de inte trängs undan av
     // enskilda mätare. Bara toppmätaren i varje grupp, starkast först.
     if (mode === 'daily') {
+      // Reservera en representant för vardera av de tre starkaste gatufynden,
+      // även om brusnivån är för låg för en individuell varning.
+      const streets = new Map();
+      for (const m of eligible.filter(streetWeight).sort((a,b) => streetWeight(b) - streetWeight(a)
+        || Number(b.id === b.areaSignal.anchorId) - Number(a.id === a.areaSignal.anchorId))) {
+        if (!streets.has(m.areaSignal.id)) streets.set(m.areaSignal.id, m);
+        if (streets.size === 3) break;
+      }
+      for (const m of streets.values()) reserved.add(m);
       const strongest = (kinds, limit) => eligible.filter(m => !reserved.has(m) && pooledPeak(m, kinds))
         .sort((a, b) => b.pooledSignal.strength - a.pooledSignal.strength || rank(a, b, labels)).slice(0, limit);
       for (const m of [...strongest(['main_line', 'shared_source'], POOLED_RESERVE.shared), ...strongest(['single_source'], POOLED_RESERVE.single)]) reserved.add(m);

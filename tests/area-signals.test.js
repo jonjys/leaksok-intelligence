@@ -221,3 +221,44 @@ test('A sustained modest increase warrants field inspection only with independen
   const sameBuilding = new Map([0,1,2].map(j => [String(j),{lat:59.2,lng:17.8}]));
   assert.ok(run(files, sameBuilding).meters.every(m => m.category !== 'dispatch'));
 });
+
+const Plan = require('../src/review-plan');
+const street = (name, count, opts = {}) => specs(count,opts).map((s,i)=>({...s,address:`${name} ${1+2*i} TUMBA 14730`}));
+test('Gatukoll: tre tysta hus som fördubblas prioriteras före högre nivå, ett förslag per gata',()=>{
+  const data = [...street('BRUSGATAN',4,{base:80,high:105}),...street('LUGNGATAN',3,{base:7,high:14}),
+    ...street('KONTROLLVÄGEN',18,{base:10,high:10})];
+  const r=analyze(data);
+  const [g,h]=r.areaSignals;
+  assert.equal(g.stats.medianPct,1);
+  assert.equal(g.street.priority,true);
+  assert.deepEqual(g.street.comparison,{rising:4,total:22});
+  assert.equal(h.street.priority,false);
+  assert.equal(g.anchorAddress,'LUGNGATAN 3 TUMBA 14730');
+  const round=Plan.round(r.meters);
+  assert.equal(round.stops.length,0);
+  assert.equal(round.checks[0].peers.length,3);
+  assert.match(round.checks[0].reason,/huvudledning.*100 %/);
+  assert.equal(Plan.fieldPreview(r.meters)[0].areaSignal.id,g.id);
+  assert.ok(Plan.shortlist(r.meters).meters.some(m=>m.id===g.anchorId));
+  assert.equal(analyze(specs(3,{base:7,high:14,onset:11})).areaSignals[0].street.priority,false);
+});
+
+test('Gatukoll: många mätare på samma adress ändrar inte medianen; nollnära och ensamma spikar räcker inte',()=>{
+  const data = [...specs(8,{address:'TESTVÄGEN 1 TUMBA 14730',base:7,high:35}),
+    ...specs(2,{base:7,high:14})];
+  const g=analyze(data).areaSignals[0];
+  assert.equal(g.stats.medianPct,1);
+  assert.equal(g.street.large,3);
+  assert.equal(analyze(specs(3,{base:1,high:4})).areaSignals[0].street.priority,false);
+  assert.equal(analyze(specs(3,{values:[7,7,30,7,7,7,7,7,7,7,14,14]})).areaSignals[0].street.priority,true);
+  assert.equal(analyze(specs(3,{values:[7,7,30,7,7,7,7,7,7,7,7,14]})).areaSignals.length,0);
+});
+test('Gatukoll: bred samtidig störning dämpas; en gata med många träffar men lugna kontrollgator lyfts',()=>{
+  const doubled={base:7,high:14};
+  const all=analyze(['GATA A','GATA B','GATA C'].flatMap(n=>street(n,3,doubled)));
+  assert.equal(all.areaSignals.length,3);
+  assert.ok(all.areaSignals.every(g=>g.broad && !g.street.priority));
+  const local=analyze([...street('STORGATAN',10,doubled),...street('LUGNVÄGEN',7,{base:8,high:8})]);
+  assert.equal(local.areaSignals[0].street.priority,true);
+  assert.deepEqual(local.areaSignals[0].street.comparison,{rising:0,total:7});
+});

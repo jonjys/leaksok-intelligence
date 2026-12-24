@@ -74,7 +74,7 @@
     if (label?.hidden || ["ignored", "repaired", "new_install"].includes(label?.type)) return false;
     if (["ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return false;
     const c = m.codes || {};
-    if (!m.latest || m.latest.ageDays > RULES.maxAgeDays || c.dry || c.leak || c.burst || c.alwaysFlow || c.afterMeterText || c.minimumFlowContinuous) return false;
+    if (m.history?.missedExports || !m.latest || m.latest.ageDays > RULES.maxAgeDays || c.dry || c.leak || c.burst || c.alwaysFlow || c.afterMeterText || c.minimumFlowContinuous) return false;
     return Array.isArray(m.series) && m.series.length > 0;
   }
 
@@ -128,10 +128,11 @@
   // Enkelt rutnät för att hitta grannar utan att jämföra alla mot alla.
   function gridIndex(points, cellMeters) {
     const cells = new Map();
-    const key = (p) => { const y = Math.floor(p.lat * 111320 / cellMeters), x = Math.floor(p.lng * 111320 * Math.cos(p.lat * Math.PI / 180) / cellMeters); return [x, y]; };
+    const lngScale = 111320 * Math.cos((points[0]?.position.lat || 0) * Math.PI / 180);
+    const key = (p) => { const y = Math.floor(p.lat * 111320 / cellMeters), x = Math.floor(p.lng * lngScale / cellMeters); return [x, y]; };
     for (const item of points) { const [x, y] = key(item.position); const k = `${x}:${y}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(item); }
     return { near(position, radius) {
-      const [x, y] = key(position), span = Math.ceil(radius / cellMeters), out = [];
+      const [x, y] = key(position), span = Math.ceil(radius * 1.01 / cellMeters), out = [];
       for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
         for (const item of cells.get(`${x + dx}:${y + dy}`) || []) { const d = distance(position, item.position); if (d <= radius) out.push({ item, d }); }
       }
@@ -154,7 +155,7 @@
   function scaleNote(base, delta) {
     if (!(base > 0) || !(delta > 0)) return "";
     const rel = delta / base;
-    if (rel >= RULES.bigPercent && delta <= RULES.smallAbsolute) return ` ${pctText(base, delta)} låter mycket men är bara ${signed(delta)} i nivå från en låg nivå (${fmt(base)}).`;
+    if (rel >= RULES.bigPercent && delta <= RULES.smallAbsolute) return ` ${pctText(base, delta)} mot egen referens (${fmt(base)}), ${signed(delta)} i nivå. Jämför med grannarnas utveckling.`;
     if (rel < 0.2 && delta >= 10) return ` Bara ${pctText(base, delta)} men ${signed(delta)} i nivå från en hög nivå (${fmt(base)}).`;
     return "";
   }
@@ -385,6 +386,13 @@
     const type = uniform && rows.length >= RULES.broadMembers ? "area_change" : pointSource ? "main_line" : "shared_source";
     const medDelta = median(risers.map((r) => r.s.adjusted));
     const medBase = median(risers.map((r) => r.s.base));
+    // En kvot per mätare, sedan en röst per hus.
+    const ratios = new Map();
+    for (const {item, s} of risers) if (s.base > 0) {
+      if (!ratios.has(item.building)) ratios.set(item.building, []);
+      ratios.get(item.building).push(s.adjusted / s.base);
+    }
+    const medianPct = median([...ratios.values()].map(median));
     const ctrl = controlOf ? controlOf(peak.item, rows, d) : null;
     const span = located ? ` inom ${Math.round(diameter)} m` : " på samma gata";
     const peakText = `${fmt(peak.s.base)} till ${fmt(peak.s.current)}`;
@@ -403,10 +411,9 @@
       ids: [...new Set([peak.item.id, ...risers.map((r) => r.item.id)])], buildingCount: buildings, risingBuildings: new Set(risers.map((r) => r.item.building)).size,
       diameterMeters: diameter == null ? null : Math.round(diameter),
       peak: { id: peak.item.id, address: peak.item.address, base: round1(peak.s.base), current: round1(peak.s.current), delta: round1(peak.s.adjusted) },
-      medianDelta: round1(medDelta), medianBase: round1(medBase ?? 0), gradientRho: rho == null ? null : Math.round(rho * 100) / 100, pattern,
+      medianPct, medianDelta: round1(medDelta), medianBase: round1(medBase ?? 0), gradientRho: rho == null ? null : Math.round(rho * 100) / 100, pattern,
       estimate, startBetween: between,
-      summary: `${risers.length} mätare på ${new Set(risers.map((r) => r.item.building)).size} adresser${span} har stigit sedan ${fmtDay(shape.onset)}: median ${signed(medDelta)} i nivå${medBase > 0 ? ` (${pctText(medBase, medDelta)})` : ""} efter att gemensam drift dragits bort. Mest vid ${peak.item.address} (från ${peakText}).`
-        + scaleNote(medBase, medDelta)
+      summary: `${risers.length} mätare på ${new Set(risers.map((r) => r.item.building)).size} adresser${span} har stigit sedan ${fmtDay(shape.onset)}: ${medianPct == null ? "" : `median +${Math.round(medianPct * 100)} % mot egen referens, `}median ${signed(medDelta)} i nivå efter att gemensam drift dragits bort. Mest vid ${peak.item.address} (från ${peakText}).`
         + (pattern === "growing" ? " Höjningen fortsätter att öka, vilket kan tyda på en växande läcka." : "")
         + (ctrl ? ` Längre bort (${ctrl.fromMeters}–${ctrl.toMeters} m, ${ctrl.meters} mätare): median ${signed(ctrl.medianDelta)}.` : ""),
       control: ctrl,

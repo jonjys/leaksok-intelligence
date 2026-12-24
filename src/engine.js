@@ -1145,7 +1145,7 @@
         // A smaller sustained rise can warrant a visit when nearby addresses
         // independently rise on the same days. The group cannot waive data-quality blockers.
         const modestRise = m.field?.blockers.some(b => b.key === "size");
-        if (m.field?.corroboratable && !signal.broad && signal.stage === "repeated" && signal.basis === "position"
+        if (m.field?.corroboratable && !signal.broad && !signal.street.isolatedSpike && !signal.street.uncertain && signal.stage === "repeated" && signal.basis === "position"
             && signal.buildingCount >= 3 && (!modestRise || (signal.stats.simultaneousDays >= 3
               && signal.stats.medianDelta >= 5 && (m.upFinding?.delta ?? 0) >= 5))) {
           m.category = "dispatch";

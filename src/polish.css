@@ -283,3 +283,27 @@ body.has-focus .page-hint, body.has-focus .page-eyebrow { display: none; }
   #routeDialog .route-links { margin:0; }
   #routeDialog .route-start button { padding:6px; font-size:12px; min-height:40px; }
 }
+
+/* Gatukoll: samma skala inom gruppen, exakta värden även över stapeltaket. */
+#sk-area .area-signal-list { display:grid; gap:14px; padding:0; max-height:none; overflow:visible; }
+#sk-area .area-signal { padding:16px; border:1px solid #d5e3e5; border-radius:14px; background:white; min-width:0; }
+#sk-area .is-street { border-left:5px solid #08786d; }
+#sk-area .is-street .area-kind { color:#00564e; background:#daf5ed; font-size:13px; }
+#sk-area .area-signal-head b { font-size:17px; }
+#sk-area .area-metrics > div:nth-child(2) { order:-1; background:#e4f6f2; }
+#sk-area .area-metrics > div:nth-child(2) strong { color:#00655a; }
+#sk-area .area-metrics span { font-size:12px; color:#465966; }
+.street-compare { font-size:14px; margin:14px 0; font-variant-numeric:tabular-nums; }
+.street-rows { max-height:255px; overflow:auto; }
+.street-row { display:grid; align-items:center; grid-template-columns: minmax(0,1.6fr) auto minmax(80px,1fr) 80px; gap:14px; padding:8px 0; border-top:1px solid #e8eff1; }
+.street-row > span:first-child { overflow-wrap:anywhere; font-weight:650; }
+.street-row strong { text-align:right; color:#00665f; }
+.street-track, .street-track i { display:block; height:8px; border-radius:6px; background:#e9f1f3; }
+.street-track i { background:#09867a; }
+.street-caption, .street-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.street-caption { justify-content:space-between; margin:7px 0; color:#49616d; font-size:13px; }
+@media(max-width:650px) {
+  .street-row { grid-template-columns:minmax(0,1fr) auto auto; gap:6px; font-size:12px; }
+  .street-track { grid-column:1 / -1; grid-row:2; }
+  #sk-area .area-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

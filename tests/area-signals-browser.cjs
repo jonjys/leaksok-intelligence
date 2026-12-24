@@ -84,6 +84,15 @@ const Evidence = require('../server/ai-evidence');
     assert.equal(await page.locator('#sortLabel').textContent(),'Brusvärde');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.screenshot({path:'test-results/area-intelligence-mobile.png',fullPage:true});
+    await page.setViewportSize({width:1440,height:1000});
+    await page.waitForFunction(()=>!document.body.classList.contains('field-mode'));
+    await page.locator('#rail [data-list="all"]').click();
+    await page.locator('#brief .area-signals > summary').click();
+    assert.equal(await page.locator('#sk-area .street-row').count(),3);
+    await page.locator('#sk-area [data-street-map]').first().click();
+    await page.waitForFunction(()=>state.view==='map' && state.visible.length===3);
+    assert.deepEqual((await page.evaluate(()=>state.visible.map(m=>m.id))).sort(),areaIds);
+    assert.equal(await page.evaluate(()=>state.focusId),areaIds[1]);
     assert.deepEqual(errors,[]);
     console.log('Area intelligence PASS: modest shared rise, 3/5 addresses, 3 simultaneous days, AI evidence, field checks, clickable sort and possible seasonality.');
   } finally {await browser.close();server.close();}

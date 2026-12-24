@@ -209,11 +209,11 @@
 
   function areaCard(signal) {
     return `<article class="today-card area">
-      <div class="today-tags"><span class="tag t-white">Område · ${signal.buildingCount} adresser</span></div>
+      <div class="today-tags"><span class="tag t-white">${signal.street?.priority ? "Gatukoll" : "Område"} · ${signal.buildingCount} adresser</span></div>
       <h3>${esc(signal.anchorAddress)}</h3>
       <p class="why">${esc(signal.summary)}</p>
       ${signal.action ? `<p class="why strong">${esc(signal.action)}</p>` : ""}
-      <div class="today-actions"><button type="button" data-f="area" data-area-signal="${esc(signal.id)}" class="light">Visa på karta</button></div>
+      <div class="today-actions"><button type="button" data-f="area" data-street-map="${esc(signal.id)}" class="light">Visa på karta</button></div>
     </article>`;
   }
 
@@ -297,8 +297,9 @@
     const fresh = s.meters.filter((m) => m.category === "suspect_auto" && a.isFresh(m) && usable(m)).sort((x, y) => y.priority - x.priority);
     const freshCount = s.meters.filter((m) => a.inList(m, "fresh")).length; // samma som listan Nytt 14 dagar
     const pooledGroups = (s.pooledSignals?.findings || []).filter(a.inSignalScope).filter((f) => ["main_line", "shared_source"].includes(f.type) && f.strength >= POOLED_MIN_STRENGTH);
-    // Den samlade analysen ersätter de äldre områdeskorten när den har något att visa.
-    const areas = pooledGroups.length ? [] : (s.areaSignals || []).filter((g) => !g.broad && a.inSignalScope(g));
+    const streets = (s.areaSignals || []).filter(g => g.street?.priority && a.inSignalScope(g)).slice(0, 3);
+    const streetIds = new Set(streets.flatMap(g => g.ids));
+    const areas = pooledGroups.length || streets.length ? [] : (s.areaSignals || []).filter((g) => !g.broad && a.inSignalScope(g));
     const { html: aiHtml, ranks } = aiPanel(s);
 
     // AI-ordningen först när en aktuell plan finns, sedan regelmotorns kort.
@@ -306,9 +307,10 @@
     const ranked = [...ranks.values()].map((r) => ({ m: s.byId.get(r.id), r })).filter(({ m }) => m && usable(m));
     const seen = new Set(ranked.map(({ m }) => m.id));
     const cards = [
+      ...streets.map(g => ({ id: `area:${g.id}`, html: areaCard(g), from: "area" })),
       ...ranked.map(({ m, r }) => ({ id: m.id, html: meterCard(m, kindOf(m), r), from: m.category === "dispatch" ? "dispatch" : "fresh" })),
       ...dispatch.filter((m) => !seen.has(m.id)).map((m) => ({ id: m.id, html: meterCard(m, "dispatch"), from: "dispatch" })),
-      ...pooledGroups.slice(0, 3).map((f) => ({ id: `pooled:${f.id}`, html: pooledCard(f), from: "area" })),
+      ...pooledGroups.filter(f => !f.ids.some(id => streetIds.has(id))).slice(0, 3).map((f) => ({ id: `pooled:${f.id}`, html: pooledCard(f), from: "area" })),
       ...areas.slice(0, 3).map((g) => ({ id: `area:${g.id}`, html: areaCard(g), from: "area" })),
       ...fresh.filter((m) => !seen.has(m.id)).map((m) => ({ id: m.id, html: meterCard(m, "fresh"), from: "fresh" })),
     ];
@@ -334,7 +336,7 @@
     const leakHtml = newLeak || alwaysFlow ? `<div class="today-leak"><button type="button" data-f="list" data-target="customer_side"><b>${num(newLeak)}</b> nya LEAK-koder · efter mätaren, kundkontakt</button>${alwaysFlow ? `<span>${num(alwaysFlow)} mätare med ständigt flöde (höghus m.m.) visas inte</span>` : ""}</div>` : "";
     el.innerHTML = `<div class="today-head">
         <p class="kicker">Export ${esc(stamp)}</p>
-        <h2>${meterCards ? `${meterCards} att lyssna på idag` : "Inget nytt att lyssna på"}</h2>
+        <h2>${meterCards ? `${meterCards} att lyssna på idag` : streets.length ? "Kontrollera gemensamma ökningar" : "Inget nytt att lyssna på"}</h2>
         <p>${num(s.meters.length)} mätare kollade · ${num(newToday)} nya signaler i dag</p>
         ${digestHtml(s, a)}
       </div>
