@@ -181,7 +181,7 @@ test('efterhandstest mot bekräftade läckor (facit)', () => {
 });
 
 test('stor procent men liten nivåändring sägs ut i klartext', () => {
-  assert.match(P.scaleNote(10, 5), /\+50 % låter mycket men är bara \+5 i nivå/);
+  assert.match(P.scaleNote(10, 5), /\+50 % mot egen referens \(10\), \+5 i nivå/);
   assert.match(P.scaleNote(150, 20), /Bara \+13 % men \+20 i nivå/);
   assert.equal(P.scaleNote(20, 15), '');
 });

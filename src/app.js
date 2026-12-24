@@ -658,15 +658,39 @@
       <label class="rail-select"><span class="sr-only">Lista</span><select id="listSelect">${main.map(option).join("")}${activeMore ? option(activeMore) : ""}</select></label>`;
   }
 
+  function streetChart(signal) {
+    const { comparison, priority, uncertain } = signal.street;
+    const rows = [...signal.members].sort((a,b) => (b.pct ?? -1) - (a.pct ?? -1));
+    const max = Math.max(1, ...rows.map(m => Math.min(2, m.pct || 0)));
+    const evidence = comparison ? `Andra gator i området: ${comparison.rising} av ${comparison.total} adresser steg samtidigt.`
+      : "För få jämförbara adresser på andra gator.";
+    const hint = signal.broad || uncertain ? "Kontrollera drift, värme och spolning först."
+      : priority ? "Börja vid mittadressen ovan och jämför åt båda håll. Kontrollera även drift och spolning."
+      : signal.stage === "early" ? "Följ nästa avläsning." : "Jämför med grannarnas kurvor.";
+    return `<div class="street-compare">
+      <div class="street-caption"><strong>Mot egen referens</strong><span>Median före → efter</span></div>
+      <div class="street-rows">${rows.map(m => `<div class="street-row">
+        <span>${esc(m.address)}</span>
+        <span>${num(m.baseline)} → ${num(m.current)}</span>
+        <span class="street-track" aria-hidden="true"><i style="width:${100 * Math.min(2, m.pct || 0) / max}%"></i></span>
+        <strong>${m.pct == null ? "–" : esc(Engine.fmtPct(m.pct))}</strong>
+      </div>`).join("")}</div>
+      <div class="street-caption"><span>${esc(evidence)}</span>${max === 2 ? "<span>Stapeltak +200 %</span>" : ""}</div>
+      <p>${hint}</p>
+    </div>`;
+  }
+
   function areaSignalHtml(signal, detailed = false) {
     const stage = signal.stage === "early" ? "Preliminär" : "Upprepad ökning";
     const stats = signal.stats, near = signal.neighborhood;
-    return `<div class="area-signal${signal.broad ? " is-broad" : ""}">
-      <div class="area-signal-head"><div><b>${esc(signal.anchorAddress)}</b><span class="sub">${esc(stage)} · ${signal.count} mätare / ${signal.buildingCount} adresser · ${esc(Engine.fmtPeriod(signal.onsetFrom, signal.onsetTo, state.latestExport?.getFullYear()))}</span></div><span class="area-kind">${signal.broad ? "Kontrollera drift" : signal.subtle ? "Liten gemensam ökning" : "Gemensam ökning"}</span></div>
+    return `<div class="area-signal${signal.broad ? " is-broad" : signal.street?.priority ? " is-street" : ""}">
+      <div class="area-signal-head"><div><b>${esc(signal.anchorAddress)}</b><span class="sub">${esc(stage)} · ${signal.count} mätare / ${signal.buildingCount} adresser · ${esc(Engine.fmtPeriod(signal.onsetFrom, signal.onsetTo, state.latestExport?.getFullYear()))}</span></div><span class="area-kind">${signal.broad ? "Kontrollera drift" : signal.street?.priority ? "Huvudledning?" : signal.subtle ? "Liten gemensam ökning" : "Gemensam ökning"}</span></div>
       ${stats ? `<div class="area-metrics"><div><strong>${esc(Engine.fmtSigned(stats.medianDelta))}</strong><span>medianökning i nivå</span></div><div><strong>${stats.medianPct == null ? "–" : esc(Engine.fmtPct(stats.medianPct))}</strong><span>mot egen referens</span></div><div><strong>${stats.simultaneousDays}</strong><span>gemensamma avläsningsdagar</span></div><div><strong>${near.rising} / ${near.total}</strong><span>adresser med samma ökning nära startpunkten</span></div></div>` : ""}
       <p>${esc(signal.summary)} ${signal.basis === "position" ? `Högst ca ${signal.diameterMeters} m mellan kartpunkterna.` : "Närhet enligt adress – kartpositioner behöver verifieras."}</p>
       ${signal.broad ? '<p class="area-drift">Många i urvalet stiger samtidigt. Kontrollera gemensam drift och säsong först.</p>' : ""}
-      <button type="button" class="secondary" data-area-signal="${esc(signal.id)}">Markera ${signal.count} och visa området</button>
+      ${signal.street && !detailed ? streetChart(signal) : ""}
+      <div class="street-actions"><button type="button" class="primary" data-street-map="${esc(signal.id)}">Visa grupp på karta</button>
+      <button type="button" class="secondary" data-area-signal="${esc(signal.id)}">Markera ${signal.count} mätare</button></div>
       ${detailed ? `<p>${esc(signal.action)}</p>${list(signal.notes)}<ul class="area-members">${signal.members.map((m) => `<li><button type="button" class="link" data-focus="${esc(m.id)}">${esc(m.address)}</button>: ${num(m.baseline)} → ${num(m.current)} (${m.pct == null ? "ingen procent" : Engine.fmtPct(m.pct)}) · ${m.readings} avläsningsdagar · referens ${esc(Engine.fmtPeriod(m.from, m.beforeTo, state.latestExport?.getFullYear()))}</li>`).join("")}</ul>` : ""}
     </div>`;
   }
@@ -714,26 +738,28 @@
     if (pooledGroups.length || pooledSingles || areaSignals.length || smartLists.length || accuracy) {
       const label = { main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring" };
       const topPooled = pooledGroups[0], topArea = areaSignals[0];
-      const areaPreview = topArea ? topArea.stats ? `${Engine.fmtSigned(topArea.stats.medianDelta)} i nivå · ${topArea.stats.medianPct == null ? "referens 0" : Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser` : topArea.anchorAddress : "";
+      const areaPreview = topArea?.street?.priority
+        ? `Huvudledning? ${topArea.anchorAddress} · ${Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser`
+        : topArea ? topArea.stats ? `${Engine.fmtSigned(topArea.stats.medianDelta)} i nivå · ${topArea.stats.medianPct == null ? "referens 0" : Engine.fmtPct(topArea.stats.medianPct)} · ${topArea.buildingCount} adresser` : topArea.anchorAddress : "";
       const smartCount = smartLists.filter(([k]) => ["slow", "not_leak", "kamstrup", "new_outlier", "like_leak", "old_street"].includes(k)).reduce((n, [, v]) => n + v, 0);
       const parts = [
+        areaSignals.length ? `Gatukoll · ${areaSignals.length}` : "",
         smartLists.length || accuracy ? `Smart koll${smartCount ? ` · ${smartCount}` : ""}` : "",
         pooledGroups.length || pooledSingles ? `Gemensamma ökningar · ${pooledGroups.length}${pooledSingles ? ` · ${pooledSingles} enskilda (SV?)` : ""}` : "",
-        areaSignals.length ? `Områdeskollen · ${areaSignals.length} områdessignal${areaSignals.length > 1 ? "er" : ""}` : "",
       ].filter(Boolean).join(" · ");
-      const preview = topPooled ? `${label[topPooled.type]} ${topPooled.peak.address}` : areaPreview || (pooledSingles ? "Enskilda källor" : "Läckmönster och troliga förklaringar");
+      const preview = topArea?.street?.priority ? areaPreview : topPooled ? `${label[topPooled.type]} ${topPooled.peak.address}` : areaPreview || (pooledSingles ? "Enskilda källor" : "Läckmönster och troliga förklaringar");
       const smartHtml = smartLists.length ? `<div class="smart-chips" role="group" aria-label="Smart koll">${smartLists.map(([key, n]) => `<button type="button" class="smart-chip chip-${key}" data-list="${key}" title="${esc(LIST[key].hint || "")}"><b>${n.toLocaleString("sv-SE")}</b> ${esc(LIST[key].label)}</button>`).join("")}</div>` : "";
       const pooledHtml = pooledGroups.length || pooledSingles ? `<div class="area-signal-list pooled-signals">${pooledGroups.map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(label[f.type])} · ${esc(f.peak.address)}</b><span class="sub">${f.risingBuildings} adresser · sedan ${esc(f.onset)} · styrka ${String(f.strength).replace(".", ",")}${f.pattern === "growing" ? " · växer" : ""}</span></div></div><p>${esc(f.summary)}</p><p>${esc(f.action)}</p><button type="button" class="secondary" data-pooled="${esc(f.id)}">Markera ${f.ids.length} och visa på kartan</button></div>`).join("")}${pooledSingles ? `<p class="small">Enskilda källor: ${pooledSingles} mätare stiger tydligt medan grannarna är oförändrade. Pekar på servis (SV), ventil eller fastighet. De är märkta "Enskild källa · SV?" i listan.</p>` : ""}</div>` : "";
       const primary = areaSignals.slice(0, 5), extra = areaSignals.slice(5);
-      const areaHtml = areaSignals.length ? `<div class="area-signal-list">${pooledHtml ? `<p class="kicker area-kicker">Områdeskollen</p>` : ""}${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div>` : "";
+      const areaHtml = areaSignals.length ? `<div class="area-signal-list">${primary.map((signal) => areaSignalHtml(signal)).join("")}${extra.length ? `<details class="area-more"><summary>Visa ${extra.length} fler områden</summary>${extra.map((signal) => areaSignalHtml(signal)).join("")}</details>` : ""}</div>` : "";
       // Enskilda källor (SV?) som egna kort: en mätare stiger medan grannarna står still.
       const singles = findings.filter((f) => f.type === "single_source");
       const singlesHtml = singles.length ? `<div class="area-signal-list single-sources">${singles.map((f) => `<div class="area-signal"><div class="area-signal-head"><div><b>${esc(f.peak.address)}</b><span class="sub">${esc(String(f.peak.base).replace(".", ","))} → ${esc(String(f.peak.current).replace(".", ","))} · sedan ${esc(f.onset)} · ${f.neighborBuildings} grannhus oförändrade</span></div></div><p>${esc(f.action)}</p><button type="button" class="secondary" data-focus="${esc(f.peak.id)}">Visa mätaren</button></div>`).join("")}</div>` : "";
       const sections = [
+        areaSignals.length ? ["sk-area", "Gatukoll · samtidiga ökningar", areaHtml] : null,
         smartHtml ? ["sk-smart", "Smart koll", smartHtml] : null,
         pooledGroups.length ? ["sk-pooled", "Gemensamma ökningar", pooledHtml.replace(/<p class="small">Enskilda källor:[^]*?<\/p>/, "")] : null,
         singles.length ? ["sk-single", "Enskilda källor (SV?)", singlesHtml] : null,
-        areaSignals.length ? ["sk-area", "Områdeskollen", areaHtml] : null,
       ].filter(Boolean);
       const jump = sections.length > 1 ? `<nav class="sk-jump" aria-label="Hoppa till">${sections.map(([id, title]) => `<button type="button" data-jump="${id}">${esc(title)}</button>`).join("")}</nav>` : "";
       els.brief.insertAdjacentHTML("beforeend", `<details class="area-signals"${areaOpen ? " open" : ""}><summary><span>${esc(parts)}</span><b>${esc(preview)}</b><span class="sk-close" aria-hidden="true">Stäng ✕</span></summary>${accuracy ? `<p class="season-notice self-check">${esc(accuracy)}</p>` : ""}${jump}${sections.map(([id, title, html]) => `<section class="sk-section" id="${id}"><h3 class="sk-title">${esc(title)}</h3>${html}</section>`).join("")}</details>`);
@@ -801,7 +827,8 @@
     const tags = [];
     if (m.excel.interestRank) tags.push(`<span class="tag" title="Kamstrups mätare av intresse i exporten ${esc(Engine.fmtDate(m.excel.exportDate, true))}">Kamstrup · rang ${m.excel.interestRank}</span>`);
     if (m.learnedLeakMatch) tags.push(`<span class="tag area-tag">Likt tidigare ${esc(m.learnedLeakMatch.lineType)}-läcka</span>`);
-    if (m.areaSignal) tags.push(`<span class="tag area-tag">Områdessignal · ${m.areaSignal.count} mätare</span>`);
+    if (m.areaSignal?.street?.priority) tags.push(`<span class="tag area-tag">Gatukoll · ${m.areaSignal.buildingCount} adresser · ${esc(Engine.fmtPct(m.areaSignal.stats.medianPct))}</span>`);
+    else if (m.areaSignal) tags.push(`<span class="tag area-tag">Områdessignal · ${m.areaSignal.count} mätare</span>`);
     if (m.pooledSignal) tags.push(`<span class="tag area-tag">${{ main_line: "Huvudledning?", shared_source: "Gemensam källa?", area_change: "Driftändring", single_source: "Enskild källa · SV?" }[m.pooledSignal.type] || "Område"}${m.pooledSignal.role === "peak" && m.pooledSignal.type !== "single_source" ? " · störst här" : ""}</span>`);
     if (m.season?.status === "possible") tags.push('<span class="tag season-tag" title="Skillnad mellan varma och kalla månader. Återkommande säsong är ännu inte verifierad; nya ökningar behåller sin varning.">Möjlig säsong</span>');
     if (m.label?.type) tags.push(`<span class="tag manual">${esc(Engine.LABELS[m.label.type] || m.label.type)}</span>`);
@@ -1886,6 +1913,17 @@
       render();
       window.LeakField?.show("map");
       toast(`${finding.ids.length} mätare i den gemensamma ökningen markerade. Störst vid ${finding.peak.address}.`);
+      return;
+    }
+    const streetMap = t.closest("[data-street-map]");
+    if (streetMap) {
+      const group = state.areaSignals.find(s => s.id === streetMap.dataset.streetMap);
+      if (!group || !inSignalScope(group)) return;
+      closeSmartPage();
+      state.search = group.ids.map(id => state.byId.get(id).serial || id).join("; ");
+      state.focusId = group.anchorId;
+      group.ids.forEach(id => state.marked.add(id));
+      setList("all", null, "map");
       return;
     }
     const areaButton = t.closest("[data-area-signal]");

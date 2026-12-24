@@ -44,6 +44,16 @@ test('Small shared rises reach Claude as bounded numeric evidence without identi
  for(const change of [t=>t.address='PRIVATE',t=>t.support=2,t=>t.risingAddresses=6,t=>t.medianDelta=Infinity,t=>t.simultaneousDays=-1,t=>t.medianPct='INSTRUCTION']){
    const invalid=structuredClone(f);change(invalid.cases[0].areaGroup.trend);assert.throws(()=>Evidence.build(invalid));
  }
+ const trend=f.cases[0].areaGroup.trend;
+ trend.street={large:3,priority:true,uncertain:false,otherRising:1,otherTotal:30};
+ const built=Evidence.build(f).cases[0].evidence.find(x=>x.title==='Gatukoll');
+ assert.match(built.detail,/1 av 30.*huvudledning/);
+ for (const change of [{large:4},{otherRising:31},{address:'PRIVAT'},{uncertain:true}]){
+   const bad=structuredClone(f);
+   Object.assign(bad.cases[0].areaGroup.trend.street,change);
+   assert.throws(()=>Evidence.build(bad));
+ }
+ delete trend.street;
  f.cases[0].areaGroup.trend.broad=true;
  assert.match(Evidence.build(f).cases[0].evidence.find(x=>x.title==='Samstämmig nivåökning').detail,/kontrollera drift och säsong först/);
 });
@@ -180,11 +190,11 @@ test('A 24-case daily review sends compact evidence with the full local screenin
 test('Gemensam ökning blir ett belägg med skala: stor procent men liten nivå sägs rakt ut',()=>{
  const f=fixture();f.cases[0].pooled={key:'p1',type:'main_line',role:'peak',members:5,strength:7.2,levelDelta:5,baseLevel:10};
  const c=Evidence.build(f).cases[0],e=c.evidence.find(x=>x.title==='Gemensam ökning');
- assert.ok(e);assert.match(e.detail,/Huvudledning\?/);assert.match(e.detail,/störst i gruppen/);assert.match(e.detail,/\+50 % låter mycket men är bara \+5 i nivå/);
+ assert.ok(e);assert.match(e.detail,/Huvudledning\?/);assert.match(e.detail,/störst i gruppen/);assert.match(e.detail,/\+50 % mot egen referens \(10\), \+5 i nivå/);
  const sv=fixture();sv.cases[0].pooled={key:'p1',type:'single_source',role:'peak',members:1,strength:6,levelDelta:20,baseLevel:150};
  assert.match(Evidence.build(sv).cases[0].evidence.find(x=>x.title==='Gemensam ökning').detail,/servis \(SV\)[\s\S]*Bara \+13 % men \+20 i nivå/);
  for(const mutate of [p=>p.key='PRIVATE',p=>p.type='address',p=>p.address='X',p=>p.members=0,p=>p.role='boss',p=>p.baseLevel=-1]){const bad=fixture();bad.cases[0].pooled={key:'p1',type:'main_line',role:'peak',members:5,strength:7,levelDelta:5,baseLevel:10};mutate(bad.cases[0].pooled);assert.throws(()=>Evidence.build(bad));}
- assert.match(Evidence.planPrompt,/Gemensam ökning/);assert.equal(Evidence.PLAN_PROMPT_VERSION,'daily-plan-3.5');
+ assert.match(Evidence.planPrompt,/Gemensam ökning/);assert.equal(Evidence.PLAN_PROMPT_VERSION,'daily-plan-3.6');
 });
 test('Smart koll räknas om på servern ur fallets avläsningar och appens ja/nej-flaggor blir egna belägg',()=>{
  // Smygande ökning över sju månader: servern hittar den själv.

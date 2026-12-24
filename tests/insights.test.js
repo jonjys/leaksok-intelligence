@@ -117,7 +117,7 @@ test("skala: stor procent från låg nivå sägs rakt ut", () => {
   const m = r.byId.get("s5");
   assert.equal(m.category, "suspect_auto");
   assert.ok(r.codes("s5").includes("scale_small"), JSON.stringify(m.insights));
-  assert.match(r.text("s5", "scale_small"), /\+81 % låter mycket men är bara \+4 i nivå från en låg nivå \(5\)/);
+  assert.match(r.text("s5", "scale_small"), /\+81 % mot egen referens \(5\), \+4 i nivå/);
 });
 
 test("insikter är rena data: samma resultat två gånger och inga kategorier ändras", () => {

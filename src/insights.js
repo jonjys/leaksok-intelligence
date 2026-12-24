@@ -226,7 +226,7 @@
     }
     if (up && Number.isFinite(up.pct) && Number.isFinite(up.delta) && watched) {
       if (up.pct >= RULES.smallPct && up.delta < RULES.smallAbs && up.ref?.level < RULES.smallFrom) {
-        add("scale_small", "scale", "Liten i nivå", `${pctText(up.pct)} låter mycket men är bara ${signed(up.delta)} i nivå från en låg nivå (${num(up.ref.level)}).`);
+        add("scale_small", "scale", "Stor relativ ökning", `${pctText(up.pct)} mot egen referens (${num(up.ref.level)}), ${signed(up.delta)} i nivå. Jämför med grannarnas utveckling.`);
       } else if (up.pct < RULES.bigPct && up.delta >= RULES.bigAbs) {
         add("scale_big", "scale", "Stor i nivå", `Bara ${pctText(up.pct)} men ${signed(up.delta)} i nivå från en hög nivå (${num(up.ref.level)}) – kan vara viktig.`);
       }
