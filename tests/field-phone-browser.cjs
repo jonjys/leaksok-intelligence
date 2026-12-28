@@ -160,6 +160,9 @@ const sections=[
   ['Mer går att nå i liggande läge',async browser=>{
     const {context,page,errors}=await open(browser,{viewport:{width:740,height:360},hasTouch:true,isMobile:true});
     assert.equal(await page.evaluate(()=>document.body.classList.contains('field-mode')),true,'740 px bred är fortfarande fältläge');
+    // Installera appen syns bara när webbläsaren erbjuder det; visa den här så
+    // att även den prövas (flest val i menyn).
+    await page.evaluate(()=>document.body.classList.add('can-install'));
     await page.locator('#fieldNav [data-tab="more"]').tap();
     const first=await page.locator('#fieldMore [data-more="import"]').boundingBox();
     assert.ok(first.y>=0,`Importera syns direkt (y=${Math.round(first.y)})`);
@@ -169,6 +172,7 @@ const sections=[
       return r.top<0||r.bottom>innerHeight||!(top===b||b.contains(top));
     }).map(b=>b.dataset.more));
     assert.deepEqual(unreachable,[],'Alla val i Mer går att rulla fram och trycka på');
+    assert.equal(await page.locator('#fieldMore [data-more="install"]').count(),1,'Installera appen finns i Mer');
     // Ett tryck ovanför arket stänger det.
     await page.touchscreen.tap(370,10);
     assert.equal(await page.locator('#fieldMore').isVisible(),false,'Ett tryck utanför arket stänger Mer');

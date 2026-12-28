@@ -6,14 +6,21 @@
   <title>LeakSök · Vattenanalys</title>
   <meta name="description" content="Jämför Kamstrup-exporter, hitta nya förändringar och planera kontroller med karta, historik och arbetslista.">
   <meta name="theme-color" content="#0B1A2E">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="LeakSök">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./src/styles.css?v=20261224-gatukoll">
-  <link rel="stylesheet" href="./src/workspace.css?v=20261224-gatukoll">
-  <link rel="stylesheet" href="./src/studio.css?v=20261224-gatukoll">
-  <link rel="stylesheet" href="./src/field-console.css?v=20261224-gatukoll">
-  <link rel="stylesheet" href="./src/brand.css?v=20261224-gatukoll">
-  <link rel="stylesheet" href="./src/field-mode.css?v=20261224-gatukoll">
-  <link rel="stylesheet" href="./src/polish.css?v=20261224-gatukoll">
+  <link rel="stylesheet" href="./src/styles.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/workspace.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/studio.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/field-console.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/brand.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/field-mode.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/polish.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/offline.css?v=20261228-offline">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -38,6 +45,7 @@
         <summary aria-label="Info och verktyg">Mer</summary>
         <div class="menu-panel" role="menu">
           <button type="button" id="folderButton" class="source-button" role="menuitem">Anslut exportmapp</button>
+          <button type="button" data-info="install" role="menuitem" class="install-item">Installera appen</button>
           <button type="button" data-info="rules" role="menuitem">Om analysen</button>
           <button type="button" data-info="backup" role="menuitem">Säkerhetskopiera hela arbetsytan</button>
           <button type="button" data-info="restore" role="menuitem">Återställ säkerhetskopia…</button>
@@ -273,37 +281,38 @@
     </form>
   </dialog>
 
-  <script src="./src/storage.js?v=20261224-gatukoll"></script>
-  <script src="./src/folder-import.js?v=20261224-gatukoll"></script>
-  <script src="./src/backup.js?v=20261224-gatukoll"></script>
-  <script src="./src/parse.js?v=20261224-gatukoll"></script>
-  <script src="./src/history.js?v=20261224-gatukoll"></script>
-  <script src="./src/rhythm.js?v=20261224-gatukoll"></script>
-  <script src="./src/area-signals.js?v=20261224-gatukoll"></script>
-  <script src="./src/pooled-signals.js?v=20261224-gatukoll"></script>
-  <script src="./src/repairs.js?v=20261224-gatukoll"></script>
-  <script src="./src/new-meters.js?v=20261224-gatukoll"></script>
-  <script src="./src/self-check.js?v=20261224-gatukoll"></script>
-  <script src="./src/learned-cases.js?v=20261224-gatukoll"></script>
-  <script src="./src/insights.js?v=20261224-gatukoll"></script>
-  <script src="./src/case-learning.js?v=20261224-gatukoll"></script>
-  <script src="./src/engine.js?v=20261224-gatukoll"></script>
-  <script src="./src/xlsx-writer.js?v=20261224-gatukoll"></script>
-  <script src="./src/field-export.js?v=20261224-gatukoll"></script>
-  <script src="./src/chart.js?v=20261224-gatukoll"></script>
-  <script src="./src/meter-view.js?v=20261224-gatukoll"></script>
-  <script src="./src/address-index.js?v=20261224-gatukoll"></script>
-  <script src="./src/map.js?v=20261224-gatukoll"></script>
-  <script src="./src/worklist.js?v=20261224-gatukoll"></script>
-  <script src="./src/route.js?v=20261224-gatukoll"></script>
-  <script src="./src/route-ui.js?v=20261224-gatukoll"></script>
-  <script src="./src/review-plan.js?v=20261224-gatukoll"></script>
-  <script src="./src/ai-review.js?v=20261224-gatukoll"></script>
-  <script src="./src/comparison.js?v=20261224-gatukoll"></script>
-  <script src="./src/app.js?v=20261224-gatukoll"></script>
-  <script src="./src/studio-motion.js?v=20261224-gatukoll"></script>
-  <script src="./src/field-mode.js?v=20261224-gatukoll"></script>
-  <script src="./src/polish.js?v=20261224-gatukoll"></script>
+  <script src="./src/storage.js?v=20261228-offline"></script>
+  <script src="./src/folder-import.js?v=20261228-offline"></script>
+  <script src="./src/backup.js?v=20261228-offline"></script>
+  <script src="./src/parse.js?v=20261228-offline"></script>
+  <script src="./src/history.js?v=20261228-offline"></script>
+  <script src="./src/rhythm.js?v=20261228-offline"></script>
+  <script src="./src/area-signals.js?v=20261228-offline"></script>
+  <script src="./src/pooled-signals.js?v=20261228-offline"></script>
+  <script src="./src/repairs.js?v=20261228-offline"></script>
+  <script src="./src/new-meters.js?v=20261228-offline"></script>
+  <script src="./src/self-check.js?v=20261228-offline"></script>
+  <script src="./src/learned-cases.js?v=20261228-offline"></script>
+  <script src="./src/insights.js?v=20261228-offline"></script>
+  <script src="./src/case-learning.js?v=20261228-offline"></script>
+  <script src="./src/engine.js?v=20261228-offline"></script>
+  <script src="./src/xlsx-writer.js?v=20261228-offline"></script>
+  <script src="./src/field-export.js?v=20261228-offline"></script>
+  <script src="./src/chart.js?v=20261228-offline"></script>
+  <script src="./src/meter-view.js?v=20261228-offline"></script>
+  <script src="./src/address-index.js?v=20261228-offline"></script>
+  <script src="./src/map.js?v=20261228-offline"></script>
+  <script src="./src/worklist.js?v=20261228-offline"></script>
+  <script src="./src/route.js?v=20261228-offline"></script>
+  <script src="./src/route-ui.js?v=20261228-offline"></script>
+  <script src="./src/review-plan.js?v=20261228-offline"></script>
+  <script src="./src/ai-review.js?v=20261228-offline"></script>
+  <script src="./src/comparison.js?v=20261228-offline"></script>
+  <script src="./src/app.js?v=20261228-offline"></script>
+  <script src="./src/studio-motion.js?v=20261228-offline"></script>
+  <script src="./src/field-mode.js?v=20261228-offline"></script>
+  <script src="./src/polish.js?v=20261228-offline"></script>
+  <script src="./src/offline.js?v=20261228-offline"></script>
 </body>
 </html>
 
