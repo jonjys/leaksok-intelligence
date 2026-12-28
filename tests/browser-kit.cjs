@@ -15,7 +15,10 @@ const fixtureAddresses = buildDailyExports({ meters: 3000, days: 1 }).at(-1).row
 fixtureAddresses.push(...[1, 3, 5].map(n => ['OMRÅDESTESTVÄGEN', String(n), '14730', 'Tumba', 6565000 + n * 11, 138572]));
 
 const root = path.resolve(__dirname, '..');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const mime = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml',
+};
 
 function startServer(port = 4173, handlers = {}) {
   const server = http.createServer(async (req, res) => {
@@ -52,10 +55,13 @@ async function routeExternal(page) {
     'leaflet.js': 'text/javascript', 'leaflet.css': 'text/css',
   };
   if (vendor) {
-    await page.route(/cdn\.(sheetjs\.com|jsdelivr\.net)\//, (route) => {
+    // På kontexten, inte sidan: sw.js hämtar CDN-filerna själv, och de
+    // anropen syns bara för kontextens route.
+    await page.context().route(/cdn\.(sheetjs\.com|jsdelivr\.net)\//, (route) => {
       const name = Object.keys(local).find((file) => route.request().url().endsWith('/' + file));
       if (!name) return route.fulfill({ status: 404, body: '' });
-      return route.fulfill({ contentType: local[name], body: fs.readFileSync(path.join(vendor, name)) });
+      // Som de riktiga CDN:erna: CORS tillåtet, så att sw.js kan spara filen.
+      return route.fulfill({ contentType: local[name], headers: { 'Access-Control-Allow-Origin': '*' }, body: fs.readFileSync(path.join(vendor, name)) });
     });
   }
   await page.route(/tile\.openstreetmap\.org|arcgisonline\.com/, (route) => route.fulfill({ status: 204, body: '' }));

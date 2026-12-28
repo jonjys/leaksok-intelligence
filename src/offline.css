@@ -1,0 +1,29 @@
+/* Installera och offline (src/offline.js). Bara färg, form och placering. */
+body:not(.can-install) .install-item { display: none !important; }
+
+.net-chip {
+  align-self: flex-start; margin-top: 3px; padding: 2px 8px; border-radius: 999px;
+  background: #FFB000; color: #0B1A2E; font-size: 10px; font-weight: 900;
+  letter-spacing: .08em; text-transform: uppercase; line-height: 1.5;
+}
+.net-chip[hidden] { display: none; }
+
+.app-notice {
+  position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%);
+  z-index: 1010; width: max-content; max-width: min(560px, calc(100vw - 24px));
+  display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+  background: #0B1A2E; color: #fff; border-radius: 12px; padding: 12px 14px;
+  box-shadow: 0 12px 30px #0B1A2E52; font-weight: 700; line-height: 1.35;
+}
+.app-notice[hidden] { display: none; }
+.app-notice > span { flex: 1 1 240px; }
+.app-notice button {
+  min-height: 36px; border: 0; border-radius: 9px; padding: 0 14px;
+  background: #FFB000; color: #0B1A2E; font: inherit; font-weight: 900; cursor: pointer;
+}
+.app-notice button.link { background: transparent; color: #FFB000; padding: 0 4px; text-decoration: underline; }
+body.field-mode .app-notice { top: calc(64px + env(safe-area-inset-top)); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-notice:not([hidden]) { animation: app-notice-in .22s ease-out; }
+  @keyframes app-notice-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+}
