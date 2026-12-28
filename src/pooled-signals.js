@@ -71,8 +71,8 @@
   // Samma uteslutningar som area-signals.js: mätare med kundsidesindikation,
   // ständigt flöde, torr mätare, gamla avläsningar eller avfärdade fall räknas inte.
   function eligible(m, label) {
-    if (label?.hidden || ["ignored", "repaired", "new_install"].includes(label?.type)) return false;
-    if (["ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return false;
+    if (label?.hidden || ["leak", "ignored", "repaired", "new_install"].includes(label?.type)) return false;
+    if (["confirmed", "ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return false;
     const c = m.codes || {};
     if (m.history?.missedExports || !m.latest || m.latest.ageDays > RULES.maxAgeDays || c.dry || c.leak || c.burst || c.alwaysFlow || c.afterMeterText || c.minimumFlowContinuous) return false;
     return Array.isArray(m.series) && m.series.length > 0;

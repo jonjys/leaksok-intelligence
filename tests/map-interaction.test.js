@@ -21,6 +21,7 @@ function appHarness() {
   const context = { comparisonHtml: () => "", excelPHtml: () => "", state, els, LIST: { suspect: { label: 'Misstänk' } }, $: id => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); }, document: { body: element(), createElement: () => ({ dataset: {}, setAttribute() {} }) }, window: { matchMedia: () => ({ matches: false }) }, localStorage: { setItem() {} }, VIEW_KEY: 'view', clearTimeout() {}, focusTimer: 1, focusRequest: 0, mapRenderVersion: 0, MeterView, lastMapKey: '', Engine: { fmtDate: () => '', fmtPct: () => '' }, num: String, esc: String, shortAddress: m => m.address, openChart() {}, Chart: { render: (el, m) => charts.push(m.id) }, ensureMap: () => ({ invalidate() {}, update: options => { updates.push(options); } }), requestAnimationFrame: fn => fn() };
   context.render = () => context.renderFocus();
   vm.createContext(context);
+  vm.runInContext(appSource.slice(appSource.indexOf('  let visit ='), appSource.indexOf('  let indexedMeters,')) + appSource.match(/  function listTitle\(\) [^\n]+/)[0], context);
   context.Parse = require('../src/parse.js');
   vm.runInContext(appSource.slice(appSource.indexOf('  const districtCache ='), appSource.indexOf('  function inSignalScope(')), context);
   vm.runInContext(appSource.slice(appSource.indexOf('  function renderFocus()'), appSource.indexOf('  function openChart(id)')) + appSource.slice(appSource.indexOf('  function setList('), appSource.indexOf('  // Window resize')), context);
@@ -283,6 +284,8 @@ test('A single marked address remains in view when focusing another address; fit
   const meters = [1, 2, 3].map(n => ({ id: String(n), address: `FALKVÄGEN ${n} TUMBA 14730` }));
   const cache = Object.fromEntries(meters.map((m, i) => [`falkvagen ${i + 1}, 14730 tumba, sverige`, { lat: 59.18 + i * .02, lng: 17.8 }]));
   const { view, map } = mapHarness({ cache });
+  await view.update({ meters, mode: 'group', focusId: '2' });
+  assert.ok(map.zoom < 17, 'group members remain visible without marking them for a bulk decision');
   await view.update({ meters, marked: new Set(['1']), focusId: '2' });
   assert.ok(map.zoom < 17);
   assert.equal(map.center[0], 59.2);

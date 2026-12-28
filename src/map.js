@@ -101,7 +101,7 @@
     let lastResults = "";
 
     function focusZoom(focused) {
-      const selected = entries.filter((entry) => current.marked.has(entry.id));
+      const selected = entries.filter((entry) => (current.group ? current.resultIds : current.marked).has(entry.id));
       if (!selected.length || typeof map.getBoundsZoom !== "function") return 17;
       // Keep the camera centred on the clicked address, but zoom out enough
       // for the other marked addresses to remain visible around it.
@@ -254,7 +254,7 @@
       const run = ++version;
       // The selection belongs to this update, even if the app changes it while
       // a lookup is waiting. Newer updates supersede this run via version.
-      current = { meters, focusId, marked: new Set(marked), focusRequest, resultIds: new Set(resultIds) };
+      current = { meters, focusId, marked: new Set(marked), focusRequest, group: mode === "group", resultIds: new Set(resultIds) };
       const rank = (m) => m.id === focusId ? 2 : marked.has(m.id) ? 1 : 0;
       const wanted = [...meters].sort((a, b) => rank(b) - rank(a));
       const located = [];
@@ -379,7 +379,7 @@
       renderLegend(located);
       drawMarks();
       const focused = located.find(({ m }) => m.id === current.focusId);
-      if (current.focusId) {
+      if (current.focusId && (focused || mode !== "group")) {
         // A selection always wins over the bounds of other marked meters.
         // Pins require the complete house address, including any letter suffix.
         if (focused) {
@@ -393,7 +393,7 @@
             });
           }
         }
-      } else if (mode === "results") {
+      } else if (mode === "results" || mode === "group") {
         const resultKey = located.filter(({ m }) => current.resultIds.has(m.id)).map(({ m, pos }) => `${m.id}:${pos.lat}:${pos.lng}`).sort().join(",");
         if (resultKey !== lastResults || lastFlight) { fitResults(); lastResults = resultKey; }
       } else if (final || located.length) {

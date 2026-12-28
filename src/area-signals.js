@@ -21,8 +21,8 @@
   }
 
   function eligible(m, label) {
-    if (label?.hidden || ["ignored", "repaired", "new_install"].includes(label?.type)) return null;
-    if (["ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return null;
+    if (label?.hidden || ["leak", "ignored", "repaired", "new_install"].includes(label?.type)) return null;
+    if (["confirmed", "ignored", "repaired", "seasonal", "noise", "customer_side", "always_flow", "stale_contact"].includes(m.category)) return null;
     if (m.history?.missedExports || m.codes.alwaysFlow || !m.latest || m.latest.ageDays > RULES.maxAgeDays || m.codes.dry || m.codes.leak || m.codes.burst || m.codes.afterMeterText || m.codes.minimumFlowContinuous) return null;
     return m.excel.E != null;
   }
@@ -116,13 +116,24 @@
     const streets = new Set(members.map(m => m.place?.streetKey).filter(Boolean));
     const areas = new Set(members.map(m => m.meter.area));
     const onset = Math.round(median(members.map(m => day(m.onset))));
+    const common = members[0].elevatedDays.filter(d => members.every(m => m.elevatedDays.includes(d)));
+    // A control must actually have reported during the event. Missing data
+    // and repeat exports of one reading are not evidence of a quiet street.
+    const observed = common.length ? common : members.map(m => day(m.onset));
     const controls = new Map();
     for (const p of peers) {
       if (!areas.has(p.area) || !p.place?.building || streets.has(p.place.streetKey) || nearby.has(p.id)) continue;
       const series = p.meter.series;
       if (series.length < 4 || day(series.at(-1).date) < onset) continue;
-      const before = series.slice(-RULES.recentDays - 6).filter(p => day(p.date) < onset).slice(-3);
-      if (before.length < 3 || day(before[0].date) < onset - 7 || day(before[2].date) < onset - 3) continue;
+      const days = new Set();
+      for (let i = series.length - 1; i >= 0; i--) {
+        const d = day(series[i].date);
+        if (d < onset - 7) break;
+        days.add(d);
+      }
+      const before = [...days].filter(d => d < onset);
+      if (before.length < 3 || Math.max(...before) < onset - 3) continue;
+      if (observed.filter(d => days.has(d)).length < (repeated ? 2 : 1)) continue;
       const rise = candidates.get(p.id);
       const sync = rise && Math.abs(day(rise.onset) - onset) <= RULES.onsetSpreadDays;
       if (sync || !controls.has(p.place.building)) controls.set(p.place.building, Boolean(sync));
@@ -222,7 +233,7 @@
         summary: `${members.length} mätare på ${buildings} adresser ökar under samma period. ${priorityStreet ? "Möjlig huvudledning: median +" + Math.round(stats.medianPct * 100) + " % mot egen referens under " + commonDays + " gemensamma dagar." : "Möjlig gemensam källa."}`,
         action: broad ? "Kontrollera först gemensam drift, spolning och säsong i det importerade urvalet. Jämför med områden som inte har stigit innan en lokal fältkontroll planeras."
           : `Läcksök området runt ${anchor.address}. Jämför mätarna och lyssna vid åtkomliga ventiler längs gemensam ledningssträcka. Adressen är en startpunkt för kontroll, inte en utpekad läckplats.`,
-        notes, members: members.map(({ meter, position, place, elevatedDays, ...m }) => m) };
+        notes, members: members.map(({ meter, position, place, ...m }) => m) };
       signals.push(signal);
       for (const m of members) assigned.add(m.id);
     }
