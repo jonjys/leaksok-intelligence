@@ -115,7 +115,7 @@
     if (act === "chart" && m) a.openChart(m.id);
     if (act === "map" && m) { a.setFocus(m.id, { scroll: false }); setTab("map"); }
     if (act === "list") { a.setList(button.dataset.target, null, "list"); setTab("list"); }
-    if (act === "area") setTab("map"); // själva markeringen görs av appens [data-area-signal]
+    if (act === "area" && !button.hasAttribute("data-street-map")) setTab("map");
     if (act === "import") document.querySelector("#pickFiles")?.click();
     if (act === "ai-open") root.LeakAI?.openDaily();
     if (act === "ai-run") root.LeakAI?.runNow?.();

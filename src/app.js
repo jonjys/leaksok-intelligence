@@ -450,6 +450,7 @@
     }).catch(() => { caseGeocoding = false; renderFocus(); });
   }
   function reanalyze(filesChanged = false) {
+    if (filesChanged) leaveVisit();
     if (filesChanged || !state.prepared) state.prepared = Engine.prepare(state.files);
     const coords = window.LeakMap ? LeakMap.coordinates([...state.prepared.histories.values()]) : new Map();
     const result = Engine.analyzePrepared(state.prepared, state.labels, { cache: state.cache, coordinates: coords });
@@ -565,11 +566,83 @@
     return LIST[key].test(m);
   }
 
+  // Ett kartbesök är en tillfällig, exakt mängd id:n. Lägg aldrig till dem
+  // i ett gammalt urval för beslut, export eller körning.
+  let visit = null;
+  function openVisit(title, ids, focusId) {
+    const group = new Set(ids.filter(id => {
+      const m = state.byId.get(id);
+      return m && inScope(m, "all") && !state.labels[id]?.hidden;
+    }));
+    if (!group.size) return;
+    clearTimeout(focusTimer);
+    const previous = visit?.previous || {
+      list: state.list, fieldLane: state.fieldLane, search: state.search, searchReturn: state.searchReturn,
+      focusId: state.focusId, chartHidden: state.chartHidden, marked: state.marked, onlyMarked: state.onlyMarked,
+      page: state.page, view: state.view, sort: state.sort, sortReverse: state.sortReverse
+    };
+    visit = { title, group, previous, tab: visit?.tab || window.LeakField?.tab,
+      top: visit?.top ?? els.rows.closest(".table-wrap").scrollTop };
+    Object.assign(state, { list: "all", fieldLane: null, search: "", searchReturn: "", page: 1,
+      marked: new Set(), onlyMarked: false, view: "map", chartHidden: false,
+      focusId: group.has(focusId) ? focusId : [...group][0] });
+    focusRequest++;
+    lastMapKey = "";
+    render();
+    window.LeakField?.show("map");
+    els.rows.closest(".table-wrap").scrollTop = 0;
+  }
+  function leaveVisit(back = false) {
+    if (!visit) return;
+    const { previous, tab, top } = visit;
+    visit = null;
+    clearTimeout(focusTimer);
+    if (back) Object.assign(state, previous);
+    else Object.assign(state, { marked: previous.marked, focusId: "", onlyMarked: false });
+    focusRequest++;
+    lastMapKey = "";
+    if (!back) return;
+    render();
+    if (!wide() && tab === "today") window.LeakField?.setTab("today");
+    else window.LeakField?.show(state.view);
+    els.rows.closest(".table-wrap").scrollTop = top;
+    try { localStorage.setItem(VIEW_KEY, state.view); } catch { /* valfritt */ }
+  }
+  function renderVisit() {
+    $("groupNav").hidden = !visit;
+    if (!visit) return;
+    const pos = state.visible.findIndex(m => m.id === state.focusId);
+    const n = state.visible.length;
+    $("groupLabel").textContent = visit.title + " · " + (pos < 0 ? n + " mätare" : (pos + 1) + " / " + n);
+    $("groupPrev").disabled = $("groupNext").disabled = n < 2;
+  }
+  function stepVisit(dir) {
+    const rows = state.visible;
+    if (!visit || !rows.length) return;
+    const pos = rows.findIndex(m => m.id === state.focusId);
+    const next = pos < 0 ? 0 : (pos + dir + rows.length) % rows.length;
+    const page = Math.floor(next / state.pageSize) + 1;
+    if (page !== state.page) { state.page = page; renderTable(); renderPager(Math.ceil(rows.length / state.pageSize)); }
+    setFocus(rows[next].id, { scroll:false });
+    window.LeakField?.show("map");
+    if (wide()) els.rows.querySelector("tr.is-focus")?.scrollIntoView({block:"nearest"});
+  }
+  $("groupBack").onclick = () => leaveVisit(true);
+  $("groupPrev").onclick = () => stepVisit(-1);
+  $("groupNext").onclick = () => stepVisit(1);
+
   let indexedMeters, searchMeters;
   function visibleRows() {
     if (indexedMeters !== state.meters) {
       searchMeters = MeterView.searchIndex(state.meters, LeakAddressIndex.parseAddress);
       indexedMeters = state.meters;
+    }
+    if (visit) {
+      state.searchTotal = 0;
+      if (!state.marked.size) state.onlyMarked = false;
+      return [...visit.group].map(id => state.byId.get(id))
+        .filter(m => m && inScope(m, "all") && !state.labels[m.id]?.hidden && (!state.onlyMarked || state.marked.has(m.id)))
+        .sort(MeterView.comparator(state.sort, state.sortReverse, districtOf));
     }
     if (state.onlyMarked && !state.marked.size) state.onlyMarked = false;
     if (state.onlyMarked) {
@@ -661,21 +734,32 @@
   function streetChart(signal) {
     const { comparison, priority, uncertain } = signal.street;
     const rows = [...signal.members].sort((a,b) => (b.pct ?? -1) - (a.pct ?? -1));
-    const max = Math.max(1, ...rows.map(m => Math.min(2, m.pct || 0)));
+    // Gemensam kalenderaxel, även över sommartidsbyten och saknade dagar.
+    const end = new Date(Math.max(...rows.map(m => +m.lastDate)));
+    const dates = Array.from({length:14}, (_,i) => new Date(end.getFullYear(), end.getMonth(), end.getDate() - 13 + i));
+    const timeline = m => {
+      const byDay = new Map(state.byId.get(m.id).series.map(p => [dayKey(p.date), p.value]));
+      return dates.map(d => {
+        const value = byDay.get(dayKey(d));
+        const high = m.elevatedDays.includes(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) / 86400000);
+        const label = Engine.fmtDate(d) + ": " + (value == null ? "saknas" : num(value) + (high ? " · förhöjt" : ""));
+        return '<i class="' + (high ? 'high' : value == null ? 'missing' : 'read') + '" title="' + esc(label) + '"></i>';
+      }).join("");
+    };
     const evidence = comparison ? `Andra gator i området: ${comparison.rising} av ${comparison.total} adresser steg samtidigt.`
       : "För få jämförbara adresser på andra gator.";
     const hint = signal.broad || uncertain ? "Kontrollera drift, värme och spolning först."
       : priority ? "Börja vid mittadressen ovan och jämför åt båda håll. Kontrollera även drift och spolning."
       : signal.stage === "early" ? "Följ nästa avläsning." : "Jämför med grannarnas kurvor.";
     return `<div class="street-compare">
-      <div class="street-caption"><strong>Mot egen referens</strong><span>Median före → efter</span></div>
+      <div class="street-caption"><strong>Median före → efter</strong><span>${esc(Engine.fmtPeriod(dates[0], end, end.getFullYear()))} · en ruta per dag</span></div>
       <div class="street-rows">${rows.map(m => `<div class="street-row">
         <span>${esc(m.address)}</span>
         <span>${num(m.baseline)} → ${num(m.current)}</span>
-        <span class="street-track" aria-hidden="true"><i style="width:${100 * Math.min(2, m.pct || 0) / max}%"></i></span>
+        <span class="street-track" role="img" aria-label="Förhöjt under ${m.readings} av ${m.observedReadings} avläsningsdagar sedan ökningen">${timeline(m)}</span>
         <strong>${m.pct == null ? "–" : esc(Engine.fmtPct(m.pct))}</strong>
       </div>`).join("")}</div>
-      <div class="street-caption"><span>${esc(evidence)}</span>${max === 2 ? "<span>Stapeltak +200 %</span>" : ""}</div>
+      <div class="street-caption"><span class="street-key"><i class="high"></i>Förhöjt <i class="read"></i>Övrigt <i class="missing"></i>Saknas</span><span>${esc(evidence)}</span></div>
       <p>${hint}</p>
     </div>`;
   }
@@ -686,7 +770,7 @@
     return `<div class="area-signal${signal.broad ? " is-broad" : signal.street?.priority ? " is-street" : ""}">
       <div class="area-signal-head"><div><b>${esc(signal.anchorAddress)}</b><span class="sub">${esc(stage)} · ${signal.count} mätare / ${signal.buildingCount} adresser · ${esc(Engine.fmtPeriod(signal.onsetFrom, signal.onsetTo, state.latestExport?.getFullYear()))}</span></div><span class="area-kind">${signal.broad ? "Kontrollera drift" : signal.street?.priority ? "Huvudledning?" : signal.subtle ? "Liten gemensam ökning" : "Gemensam ökning"}</span></div>
       ${stats ? `<div class="area-metrics"><div><strong>${esc(Engine.fmtSigned(stats.medianDelta))}</strong><span>medianökning i nivå</span></div><div><strong>${stats.medianPct == null ? "–" : esc(Engine.fmtPct(stats.medianPct))}</strong><span>mot egen referens</span></div><div><strong>${stats.simultaneousDays}</strong><span>gemensamma avläsningsdagar</span></div><div><strong>${near.rising} / ${near.total}</strong><span>adresser med samma ökning nära startpunkten</span></div></div>` : ""}
-      <p>${esc(signal.summary)} ${signal.basis === "position" ? `Högst ca ${signal.diameterMeters} m mellan kartpunkterna.` : "Närhet enligt adress – kartpositioner behöver verifieras."}</p>
+      <p>${detailed ? esc(signal.summary) : ""} ${signal.basis === "position" ? `Högst ca ${signal.diameterMeters} m mellan kartpunkterna.` : "Närhet enligt adress – kartpositioner behöver verifieras."}</p>
       ${signal.broad ? '<p class="area-drift">Många i urvalet stiger samtidigt. Kontrollera gemensam drift och säsong först.</p>' : ""}
       ${signal.street && !detailed ? streetChart(signal) : ""}
       <div class="street-actions"><button type="button" class="primary" data-street-map="${esc(signal.id)}">Visa grupp på karta</button>
@@ -708,7 +792,7 @@
     const freshCount = state.meters.filter((m) => inList(m, "fresh")).length;
     els.brief.innerHTML = `
       <div class="brief-row">
-        <div class="brief-heading"><p class="page-eyebrow">${esc(state.onlyMarked ? "Bara markerade" : "Lista")}</p><h2>${esc(LIST[state.list]?.label || "Alla mätare")}<span class="page-count" aria-label="${state.visible.length} mätare">${state.visible.length.toLocaleString("sv-SE")}</span></h2>${LIST[state.list]?.hint ? `<p class="page-hint">${esc(LIST[state.list].hint)}</p>` : ""}<p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan ${esc(window.LeakRhythm ? LeakRhythm.since(state.exportDays) : "igår")}: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
+        <div class="brief-heading"><p class="page-eyebrow">${esc(state.onlyMarked ? "Bara markerade" : "Lista")}</p><h2>${esc(listTitle())}<span class="page-count" aria-label="${state.visible.length} mätare">${state.visible.length.toLocaleString("sv-SE")}</span></h2>${!visit && LIST[state.list]?.hint ? `<p class="page-hint">${esc(LIST[state.list].hint)}</p>` : ""}<p class="brief-date${ageHours > 30 ? " is-old" : ""}">${ageHours > 30 ? "Äldre export" : "Export"} <b>${esc(time)}</b><span> · ${state.insights ? `Sedan ${esc(window.LeakRhythm ? LeakRhythm.since(state.exportDays) : "igår")}: ${esc(state.insights.headline)}` : `${report.newToday.length.toLocaleString("sv-SE")} nya signaler i dag`}</span></p></div>
         <div class="brief-stats" role="group" aria-label="Lägesbild"><button type="button" class="s-red" data-list="dispatch"><b>${report.dispatch.toLocaleString("sv-SE")}</b><span>Åk ut</span></button>
           <button type="button" class="s-amber" data-list="fresh"><b>${freshCount.toLocaleString("sv-SE")}</b><span>Nytt 14 dagar</span></button>
           <button type="button" class="s-ink" data-list="today"><b>${report.newToday.length.toLocaleString("sv-SE")}</b><span>Nytt i dag</span></button></div>
@@ -1004,7 +1088,7 @@
   }
 
   // Listans namn i Excel-titel och filnamn, t.ex. "Åk ut".
-  function listTitle() { return LIST[state.list]?.label || "Urval"; }
+  function listTitle() { return visit?.title || LIST[state.list]?.label || "Urval"; }
 
   function renderSelection() {
     const menuOpen = !!els.selection.querySelector(".selection-menu[open]");
@@ -1092,6 +1176,7 @@
     return mapView;
   }
   function renderFocus() {
+    renderVisit();
     const m = state.byId.get(state.focusId);
     const showMap = state.view === "map";
     els.focus.hidden = !state.files.length || !showMap;
@@ -1127,13 +1212,13 @@
         els.focusChart.__version = m;
       }
     } else {
-      els.focusTitle.textContent = `Karta · ${LIST[state.list].label}`;
+      els.focusTitle.textContent = `Karta · ${listTitle()}`;
       $("focusCopy").hidden = true;
       els.focusMeta.textContent = ` · ${state.visible.length.toLocaleString("sv-SE")} mätare i listan`;
     }
     const view = ensureMap();
     if (!view) return;
-    const mode = "results";
+    const mode = visit ? "group" : "results";
     const markedButton = $("showMarkedOnMap");
     markedButton.disabled = !state.marked.size;
     markedButton.textContent = `Visa markerade (${state.marked.size})`;
@@ -1200,6 +1285,7 @@
       toast("Mätaren ligger utanför urvalet. Kontrollera områdesfiltret eller fliken Läcka.");
       return;
     }
+    if (id && visit && !visit.group.has(id)) { leaveVisit(); state.view = "list"; }
     if (id) state.chartHidden = false;
     const switchToMap = Boolean(id) && state.view !== "map";
     if (switchToMap) {
@@ -1273,6 +1359,7 @@
         if (ids.length > 1 && comment === undefined) next.shareNote = before[id]?.shareNote === true;
         if (next.hidden) { next.hidden = false; next.visibilityUpdatedAt = now; }
         state.marked.delete(id);
+        visit?.previous.marked.delete(id);
         if (state.focusId === id && state.list === "confirmed" && type === "repaired") state.focusId = "";
       }
       if (type !== "auto" && !next.notedDate && !["leak", "repaired"].includes(type)) next.notedDate = today();
@@ -1314,9 +1401,14 @@
       state.labels[id] = next;
     }
     undo = before;
-    ids.forEach((id) => state.marked.delete(id));
+    ids.forEach(id => {
+      state.marked.delete(id);
+      visit?.previous.marked.delete(id);
+      if (value && state.focusId === id) state.focusId = "";
+      if (value && visit?.previous.focusId === id) visit.previous.focusId = "";
+    });
     persist();
-    render();
+    reanalyze();
     const how = !value ? "" : options.days ? ` till ${Engine.fmtDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + options.days), true)}` : options.untilChange ? " tills nivån ändras" : " tills du tar tillbaka dem";
     toast(value ? `${ids.length} mätare gömda${how}. Beslut och historik finns kvar under Gömda.` : `${ids.length} mätare visas igen.`, true);
   }
@@ -1745,9 +1837,7 @@
       const row = [...stops,...checks].find(r=>r.meter.id===roundMap);
       if (!row) return;
       close();
-      state.search = row.peers.map(id=>state.byId.get(id)?.serial || id).join("; ");
-      setList("all",null,"map");
-      setFocus(roundMap);
+      openVisit("Dagens runda", row.peers, roundMap);
     }
   });
 
@@ -1902,6 +1992,7 @@
     document.querySelectorAll("details.menu[open]").forEach((d) => { if (!d.contains(t)) d.open = false; });
     const pooledButton = t.closest("[data-pooled]");
     if (pooledButton) {
+      leaveVisit();
       const finding = (state.pooledSignals?.findings || []).find((f) => f.id === pooledButton.dataset.pooled);
       if (!finding) return;
       finding.ids.forEach((id) => { if (state.byId.has(id)) state.marked.add(id); });
@@ -1920,14 +2011,12 @@
       const group = state.areaSignals.find(s => s.id === streetMap.dataset.streetMap);
       if (!group || !inSignalScope(group)) return;
       closeSmartPage();
-      state.search = group.ids.map(id => state.byId.get(id).serial || id).join("; ");
-      state.focusId = group.anchorId;
-      group.ids.forEach(id => state.marked.add(id));
-      setList("all", null, "map");
+      openVisit("Gatukoll", group.ids, group.anchorId);
       return;
     }
     const areaButton = t.closest("[data-area-signal]");
     if (areaButton) {
+      leaveVisit();
       const signal = state.areaSignals.find((s) => s.id === areaButton.dataset.areaSignal);
       if (!signal) return;
       signal.ids.forEach((id) => state.marked.add(id));
@@ -1950,6 +2039,7 @@
     if (focusButton) { setFocus(focusButton.dataset.focus); return; }
     const groupButton = t.closest("[data-newgroup]");
     if (groupButton) {
+      leaveVisit();
       const group = (state.newMeters?.groups || []).find((x) => x.key === groupButton.dataset.newgroup);
       if (group) { group.ids.forEach((id) => state.marked.add(id)); toast(`${group.ids.length} mätare i gruppen markerade.`); render(); }
       return;
@@ -1984,6 +2074,7 @@
   // inget annat begärs.
   function setList(key, lane = null, view = null) {
     if (!LIST[key]) return;
+    leaveVisit();
     clearTimeout(focusTimer);
     state.list = key;
     state.onlyMarked = false;
@@ -2112,7 +2203,9 @@
     if (act === "all") state.visible.forEach((m) => state.marked.add(m.id));
     if (act === "clear") state.marked.clear();
     if (act === "street") {
-      const added = markStreets(state.marked.size ? [...state.marked] : [state.focusId].filter(Boolean));
+      const ids = state.marked.size ? [...state.marked] : [state.focusId].filter(Boolean);
+      leaveVisit();
+      const added = markStreets(ids);
       toast(added.meters ? `${added.meters} mätare på ${added.streets} gata${added.streets > 1 ? "or" : ""} markerade. Välj Beslut → Nya mätare för att jämföra dem med gatans median.` : "Ingen gata hittades för den valda mätaren.");
     }
     if (act === "move") { openMenu([...state.marked], 0, 0, event.target.closest("button")); return; }
@@ -2137,6 +2230,7 @@
     render();
   });
   function refreshSearch(restore = true) {
+    leaveVisit();
     clearTimeout(focusTimer);
     state.onlyMarked = false;
     // Keep an explicitly marked meter open when clearing the query.

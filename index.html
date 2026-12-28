@@ -13,14 +13,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="LeakSök">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./src/styles.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/workspace.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/studio.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/field-console.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/brand.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/field-mode.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/polish.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/offline.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/styles.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/workspace.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/studio.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/field-console.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/brand.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/field-mode.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/polish.css?v=20261228-gatubild">
+  <link rel="stylesheet" href="./src/offline.css?v=20261228-gatubild">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -75,6 +75,12 @@
 
       <section class="toolbar" aria-label="Sök och filter">
         <div class="meter-search">
+          <div id="groupNav" role="group" aria-label="Granska mätare" hidden>
+            <button type="button" id="groupBack">‹ Tillbaka</button>
+            <strong id="groupLabel" aria-live="polite"></strong>
+            <button type="button" id="groupPrev" aria-label="Föregående mätare">‹</button>
+            <button type="button" id="groupNext" aria-label="Nästa mätare">›</button>
+          </div>
           <input id="search" type="search" placeholder="Gata, adress eller serienummer" aria-label="Sök">
           <button type="button" class="secondary" id="searchScope" hidden></button>
         </div>
@@ -281,38 +287,38 @@
     </form>
   </dialog>
 
-  <script src="./src/storage.js?v=20261228-offline"></script>
-  <script src="./src/folder-import.js?v=20261228-offline"></script>
-  <script src="./src/backup.js?v=20261228-offline"></script>
-  <script src="./src/parse.js?v=20261228-offline"></script>
-  <script src="./src/history.js?v=20261228-offline"></script>
-  <script src="./src/rhythm.js?v=20261228-offline"></script>
-  <script src="./src/area-signals.js?v=20261228-offline"></script>
-  <script src="./src/pooled-signals.js?v=20261228-offline"></script>
-  <script src="./src/repairs.js?v=20261228-offline"></script>
-  <script src="./src/new-meters.js?v=20261228-offline"></script>
-  <script src="./src/self-check.js?v=20261228-offline"></script>
-  <script src="./src/learned-cases.js?v=20261228-offline"></script>
-  <script src="./src/insights.js?v=20261228-offline"></script>
-  <script src="./src/case-learning.js?v=20261228-offline"></script>
-  <script src="./src/engine.js?v=20261228-offline"></script>
-  <script src="./src/xlsx-writer.js?v=20261228-offline"></script>
-  <script src="./src/field-export.js?v=20261228-offline"></script>
-  <script src="./src/chart.js?v=20261228-offline"></script>
-  <script src="./src/meter-view.js?v=20261228-offline"></script>
-  <script src="./src/address-index.js?v=20261228-offline"></script>
-  <script src="./src/map.js?v=20261228-offline"></script>
-  <script src="./src/worklist.js?v=20261228-offline"></script>
-  <script src="./src/route.js?v=20261228-offline"></script>
-  <script src="./src/route-ui.js?v=20261228-offline"></script>
-  <script src="./src/review-plan.js?v=20261228-offline"></script>
-  <script src="./src/ai-review.js?v=20261228-offline"></script>
-  <script src="./src/comparison.js?v=20261228-offline"></script>
-  <script src="./src/app.js?v=20261228-offline"></script>
-  <script src="./src/studio-motion.js?v=20261228-offline"></script>
-  <script src="./src/field-mode.js?v=20261228-offline"></script>
-  <script src="./src/polish.js?v=20261228-offline"></script>
-  <script src="./src/offline.js?v=20261228-offline"></script>
+  <script src="./src/storage.js?v=20261228-gatubild"></script>
+  <script src="./src/folder-import.js?v=20261228-gatubild"></script>
+  <script src="./src/backup.js?v=20261228-gatubild"></script>
+  <script src="./src/parse.js?v=20261228-gatubild"></script>
+  <script src="./src/history.js?v=20261228-gatubild"></script>
+  <script src="./src/rhythm.js?v=20261228-gatubild"></script>
+  <script src="./src/area-signals.js?v=20261228-gatubild"></script>
+  <script src="./src/pooled-signals.js?v=20261228-gatubild"></script>
+  <script src="./src/repairs.js?v=20261228-gatubild"></script>
+  <script src="./src/new-meters.js?v=20261228-gatubild"></script>
+  <script src="./src/self-check.js?v=20261228-gatubild"></script>
+  <script src="./src/learned-cases.js?v=20261228-gatubild"></script>
+  <script src="./src/insights.js?v=20261228-gatubild"></script>
+  <script src="./src/case-learning.js?v=20261228-gatubild"></script>
+  <script src="./src/engine.js?v=20261228-gatubild"></script>
+  <script src="./src/xlsx-writer.js?v=20261228-gatubild"></script>
+  <script src="./src/field-export.js?v=20261228-gatubild"></script>
+  <script src="./src/chart.js?v=20261228-gatubild"></script>
+  <script src="./src/meter-view.js?v=20261228-gatubild"></script>
+  <script src="./src/address-index.js?v=20261228-gatubild"></script>
+  <script src="./src/map.js?v=20261228-gatubild"></script>
+  <script src="./src/worklist.js?v=20261228-gatubild"></script>
+  <script src="./src/route.js?v=20261228-gatubild"></script>
+  <script src="./src/route-ui.js?v=20261228-gatubild"></script>
+  <script src="./src/review-plan.js?v=20261228-gatubild"></script>
+  <script src="./src/ai-review.js?v=20261228-gatubild"></script>
+  <script src="./src/comparison.js?v=20261228-gatubild"></script>
+  <script src="./src/app.js?v=20261228-gatubild"></script>
+  <script src="./src/studio-motion.js?v=20261228-gatubild"></script>
+  <script src="./src/field-mode.js?v=20261228-gatubild"></script>
+  <script src="./src/polish.js?v=20261228-gatubild"></script>
+  <script src="./src/offline.js?v=20261228-gatubild"></script>
 </body>
 </html>
 

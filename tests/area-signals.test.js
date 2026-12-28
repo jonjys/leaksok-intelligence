@@ -224,6 +224,23 @@ test('A sustained modest increase warrants field inspection only with independen
 
 const Plan = require('../src/review-plan');
 const street = (name, count, opts = {}) => specs(count,opts).map((s,i)=>({...s,address:`${name} ${1+2*i} TUMBA 14730`}));
+test('Gatukoll: flyttad läcka lämnar tre andra hus kvar men ger ingen extra röst',()=>{
+  const labels = {'1':{type:'leak',confirmedDate:'2026-09-12'}};
+  const r = analyze(specs(4,{base:7, high:14}),{labels});
+  assert.equal(r.meters.find(m=>m.id==='1').category,'confirmed');
+  assert.deepEqual(r.areaSignals[0].ids.sort(),['0','2','3']);
+  assert.equal(r.areaSignals[0].street.priority,true);
+  assert.equal(analyze(specs(3),{labels}).areaSignals.length,0);
+});
+
+test('Gatukoll: kontrollhus utan avläsning en av de två gemensamma dagarna räknas inte som lugna',()=>{
+  const files=filesFor([...street('LUGNGATAN',3,{base:7,high:14}),...street('REFERENSGATAN',7,{base:8,high:8})]);
+  files[10].rows.pop();
+  assert.deepEqual(Engine.analyzeAll(files).areaSignals[0].street.comparison,{rising:0,total:6});
+  files[10].rows.pop();
+  assert.equal(Engine.analyzeAll(files).areaSignals[0].street.comparison,null);
+});
+
 test('Gatukoll: tre tysta hus som fördubblas prioriteras före högre nivå, ett förslag per gata',()=>{
   const data = [...street('BRUSGATAN',4,{base:80,high:105}),...street('LUGNGATAN',3,{base:7,high:14}),
     ...street('KONTROLLVÄGEN',18,{base:10,high:10})];
