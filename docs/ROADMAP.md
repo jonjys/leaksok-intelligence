@@ -26,10 +26,10 @@ Dokumentet publiceras inte (docs/ ligger i .vercelignore).
 - 2026-12-29 · **Veckorapport för ledningen.** Mer → Veckorapport: veckans
   exportdagar, nya signaler, beslut, konstaterade läckor och lagningar,
   reaktionstid och Din träffsäkerhet. Utskrift/PDF på A4 och Excel. Förvald är
-  förra arbetsveckan. `src/week-report.js`, `src/week-ui.js`.
+  förra arbetsveckan. `src/week-report.js`, `src/week-ui.js`. PR #67.
 - 2026-12-28 · **Installera och offline.** Egen app på hemskärmen, startar och
   importerar Excel utan nät, Offline i sidhuvudet, Dela → LeakSök (Android),
-  Öppna med → LeakSök (dator), notis om ny version. `sw.js`, `src/offline.js`.
+  Öppna med → LeakSök (dator), notis om ny version. `sw.js`, `src/offline.js`. PR #65.
 
 ## Nästa
 
