@@ -1,0 +1,76 @@
+/* Veckorapport (src/week-ui.js). Samma identitet som resten: bläck, papper,
+   signalrött, gult och blått. Utskriften visar bara rapporten. */
+.week-dialog { background: #F4F1EA; color: #0B1A2E; }
+.week-dialog .dialog-head { align-items: center; flex-wrap: wrap; }
+.week-dialog .dialog-head h2 { font-weight: 900; letter-spacing: -.02em; }
+.week-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.week-pick { display: flex; gap: 6px; align-items: center; font-weight: 800; font-size: 13px; }
+.week-pick select { min-height: 36px; border: 1px solid #0B1A2E33; border-radius: 9px; padding: 0 8px; background: #fff; font: inherit; font-weight: 700; }
+.week-report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.week-report > * { min-width: 0; }
+.week-period { font-size: 12px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: #8a6a00; margin: 0; }
+.week-summary { font-size: 17px; font-weight: 800; line-height: 1.35; margin: 0; }
+.week-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.week-tile { border-radius: 14px; padding: 12px 14px; color: #fff; display: grid; gap: 2px; align-content: start; min-height: 92px; }
+.week-tile b { font-size: 30px; line-height: 1.05; font-weight: 900; letter-spacing: -.03em; }
+.week-tile span { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.week-tile small { font-size: 11px; opacity: .85; font-weight: 600; }
+.week-tile.tone-ink { background: #0B1A2E; }
+.week-tile.tone-amber { background: #FFB000; color: #0B1A2E; }
+.week-tile.tone-red { background: #E8351F; }
+.week-tile.tone-leak { background: #922B21; }
+.week-tile.tone-green { background: #1E8449; }
+.week-tile.tone-blue { background: #2F6BFF; }
+.week-facts { display: grid; gap: 4px; background: #fff; border-radius: 12px; padding: 10px 14px; border: 1px solid #0B1A2E14; }
+.week-facts p { margin: 0; font-weight: 600; }
+.week-report section { background: #fff; border-radius: 14px; padding: 12px 14px; border: 1px solid #0B1A2E14; }
+.week-report h3 { margin: 0 0 8px; font-size: 15px; font-weight: 900; display: flex; gap: 8px; align-items: center; }
+.week-report h3 span { background: #0B1A2E; color: #fff; border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+.week-scroll { overflow-x: auto; }
+.week-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.week-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #5b6677; padding: 6px 8px; border-bottom: 2px solid #0B1A2E; white-space: nowrap; }
+.week-table td { padding: 7px 8px; border-bottom: 1px solid #0B1A2E14; vertical-align: top; }
+.week-table tr:last-child td { border-bottom: 0; }
+.week-meter { font: inherit; font-weight: 800; color: #0B1A2E; text-align: left; padding: 0; background: none; border: 0; text-decoration: underline; text-decoration-color: #FFB000; text-underline-offset: 3px; cursor: pointer; }
+.week-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.week-chip { background: #F4F1EA; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.week-chip b { margin-left: 2px; }
+.week-defs { font-size: 12px; margin: 0; }
+@media (max-width: 900px) { .week-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .week-dialog { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0; border-radius: 0; padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); }
+  .week-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .week-tile b { font-size: 26px; }
+  .week-table .opt { display: none; }
+  .week-table { font-size: 12px; }
+  .week-table th, .week-table td { padding: 6px 5px; }
+  .week-meter { overflow-wrap: anywhere; }
+  .week-actions { width: 100%; }
+  .week-pick { flex: 1 1 100%; }
+  .week-pick select { flex: 1; min-height: 44px; }
+  .week-actions button { min-height: 44px; flex: 1; }
+}
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.print-week > :not(#weekDialog) { display: none !important; }
+  html:has(body.print-week), body.print-week { background: #fff !important; padding: 0 !important; }
+  body.print-week #weekDialog {
+    position: static !important; inset: auto !important; transform: none !important; display: block !important;
+    width: auto !important; max-width: none !important; height: auto !important; max-height: none !important;
+    overflow: visible !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+    box-shadow: none !important; background: #fff !important;
+  }
+  body.print-week #weekDialog::backdrop { display: none !important; }
+  body.print-week #weekDialog .no-print, body.print-week #weekDialog .toast, body.print-week #weekDialog .app-notice, body.print-week #weekDialog .context-menu { display: none !important; }
+  body.print-week .week-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  body.print-week .week-tile { padding: 10px; min-height: 0; }
+  body.print-week .week-tile b { font-size: 24px; }
+  body.print-week .week-tile span { font-size: 8.5px; letter-spacing: 0; }
+  body.print-week .week-tile, body.print-week .week-report h3 span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.print-week .week-table .opt { display: table-cell !important; }
+  body.print-week .week-scroll { overflow: visible; }
+  body.print-week .week-report section { border-color: #ccc; break-inside: auto; }
+  body.print-week .week-table tr { break-inside: avoid; }
+  body.print-week .week-meter { text-decoration: none; }
+}

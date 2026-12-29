@@ -47,6 +47,7 @@
       <button type="button" data-more="worklist">Arbetslista <b id="fieldWorklistCount">0</b></button>
       <button type="button" data-more="worklist-map">Arbetslistan på karta</button>
       <button type="button" data-more="daily">AI · Dagens granskning</button>
+      <button type="button" data-more="week">Veckorapport</button>
       <button type="button" data-more="install" class="install-item">Installera appen</button>
       <button type="button" data-more="rules">Om analysen</button>
       <button type="button" data-more="backup">Säkerhetskopiera</button>
@@ -100,7 +101,7 @@
     if (act === "worklist") click("#openWorklist");
     if (act === "worklist-map") { app()?.setList("worklist", null, "map"); setTab("map"); }
     if (act === "daily") root.LeakAI?.openDaily();
-    if (["install", "rules", "backup", "restore", "lock"].includes(act)) click(`#infoMenu [data-info="${act}"]`);
+    if (["week", "install", "rules", "backup", "restore", "lock"].includes(act)) click(`#infoMenu [data-info="${act}"]`);
   }
 
   function onToday(event) {
