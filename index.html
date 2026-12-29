@@ -13,14 +13,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="LeakSök">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="./src/styles.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/workspace.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/studio.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/field-console.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/brand.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/field-mode.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/polish.css?v=20261228-offline">
-  <link rel="stylesheet" href="./src/offline.css?v=20261228-offline">
+  <link rel="stylesheet" href="./src/styles.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/workspace.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/studio.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/field-console.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/brand.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/field-mode.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/polish.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/offline.css?v=20261229-vecka">
+  <link rel="stylesheet" href="./src/week.css?v=20261229-vecka">
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
@@ -45,6 +46,7 @@
         <summary aria-label="Info och verktyg">Mer</summary>
         <div class="menu-panel" role="menu">
           <button type="button" id="folderButton" class="source-button" role="menuitem">Anslut exportmapp</button>
+          <button type="button" data-info="week" role="menuitem">Veckorapport</button>
           <button type="button" data-info="install" role="menuitem" class="install-item">Installera appen</button>
           <button type="button" data-info="rules" role="menuitem">Om analysen</button>
           <button type="button" data-info="backup" role="menuitem">Säkerhetskopiera hela arbetsytan</button>
@@ -281,38 +283,40 @@
     </form>
   </dialog>
 
-  <script src="./src/storage.js?v=20261228-offline"></script>
-  <script src="./src/folder-import.js?v=20261228-offline"></script>
-  <script src="./src/backup.js?v=20261228-offline"></script>
-  <script src="./src/parse.js?v=20261228-offline"></script>
-  <script src="./src/history.js?v=20261228-offline"></script>
-  <script src="./src/rhythm.js?v=20261228-offline"></script>
-  <script src="./src/area-signals.js?v=20261228-offline"></script>
-  <script src="./src/pooled-signals.js?v=20261228-offline"></script>
-  <script src="./src/repairs.js?v=20261228-offline"></script>
-  <script src="./src/new-meters.js?v=20261228-offline"></script>
-  <script src="./src/self-check.js?v=20261228-offline"></script>
-  <script src="./src/learned-cases.js?v=20261228-offline"></script>
-  <script src="./src/insights.js?v=20261228-offline"></script>
-  <script src="./src/case-learning.js?v=20261228-offline"></script>
-  <script src="./src/engine.js?v=20261228-offline"></script>
-  <script src="./src/xlsx-writer.js?v=20261228-offline"></script>
-  <script src="./src/field-export.js?v=20261228-offline"></script>
-  <script src="./src/chart.js?v=20261228-offline"></script>
-  <script src="./src/meter-view.js?v=20261228-offline"></script>
-  <script src="./src/address-index.js?v=20261228-offline"></script>
-  <script src="./src/map.js?v=20261228-offline"></script>
-  <script src="./src/worklist.js?v=20261228-offline"></script>
-  <script src="./src/route.js?v=20261228-offline"></script>
-  <script src="./src/route-ui.js?v=20261228-offline"></script>
-  <script src="./src/review-plan.js?v=20261228-offline"></script>
-  <script src="./src/ai-review.js?v=20261228-offline"></script>
-  <script src="./src/comparison.js?v=20261228-offline"></script>
-  <script src="./src/app.js?v=20261228-offline"></script>
-  <script src="./src/studio-motion.js?v=20261228-offline"></script>
-  <script src="./src/field-mode.js?v=20261228-offline"></script>
-  <script src="./src/polish.js?v=20261228-offline"></script>
-  <script src="./src/offline.js?v=20261228-offline"></script>
+  <script src="./src/storage.js?v=20261229-vecka"></script>
+  <script src="./src/folder-import.js?v=20261229-vecka"></script>
+  <script src="./src/backup.js?v=20261229-vecka"></script>
+  <script src="./src/parse.js?v=20261229-vecka"></script>
+  <script src="./src/history.js?v=20261229-vecka"></script>
+  <script src="./src/rhythm.js?v=20261229-vecka"></script>
+  <script src="./src/area-signals.js?v=20261229-vecka"></script>
+  <script src="./src/pooled-signals.js?v=20261229-vecka"></script>
+  <script src="./src/repairs.js?v=20261229-vecka"></script>
+  <script src="./src/new-meters.js?v=20261229-vecka"></script>
+  <script src="./src/self-check.js?v=20261229-vecka"></script>
+  <script src="./src/learned-cases.js?v=20261229-vecka"></script>
+  <script src="./src/insights.js?v=20261229-vecka"></script>
+  <script src="./src/case-learning.js?v=20261229-vecka"></script>
+  <script src="./src/engine.js?v=20261229-vecka"></script>
+  <script src="./src/xlsx-writer.js?v=20261229-vecka"></script>
+  <script src="./src/field-export.js?v=20261229-vecka"></script>
+  <script src="./src/chart.js?v=20261229-vecka"></script>
+  <script src="./src/meter-view.js?v=20261229-vecka"></script>
+  <script src="./src/address-index.js?v=20261229-vecka"></script>
+  <script src="./src/map.js?v=20261229-vecka"></script>
+  <script src="./src/worklist.js?v=20261229-vecka"></script>
+  <script src="./src/route.js?v=20261229-vecka"></script>
+  <script src="./src/route-ui.js?v=20261229-vecka"></script>
+  <script src="./src/review-plan.js?v=20261229-vecka"></script>
+  <script src="./src/ai-review.js?v=20261229-vecka"></script>
+  <script src="./src/comparison.js?v=20261229-vecka"></script>
+  <script src="./src/app.js?v=20261229-vecka"></script>
+  <script src="./src/studio-motion.js?v=20261229-vecka"></script>
+  <script src="./src/field-mode.js?v=20261229-vecka"></script>
+  <script src="./src/polish.js?v=20261229-vecka"></script>
+  <script src="./src/week-report.js?v=20261229-vecka"></script>
+  <script src="./src/week-ui.js?v=20261229-vecka"></script>
+  <script src="./src/offline.js?v=20261229-vecka"></script>
 </body>
 </html>
 

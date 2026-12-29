@@ -21,7 +21,7 @@ Hela appen har fältlägets identitet: djupt bläck för ram och sidofält, varm
 
 ## Fältläge på telefon
 
-På skärmar under 761 px startar LeakSök i fältläge. **Idag** visar hur många som är värda att lyssna på, tre block (Åk ut, Nytt 14 dagar och mätare i arbetslistan) och kort för Åk ut, områdessignaler och nya ökningar, med stort värde, ökning, minigraf och knapparna Kör hit, + Lista, Graf och Karta. Bottenmenyn har Idag, Karta, Lista och Mer. Under Mer finns import, arbetslista, arbetslistan på karta, AI-granskning, Installera appen (när det går), säkerhetskopia och lås. Listan **Nytt 14 dagar** visar Misstänk och Åk ut vars ökning började de senaste 14 dagarna: ett nivåskifte räknas från skiftdagen, en ny signal från den förhöjda avläsningen och en gradvis ökning från där trenden börjar. En stabil nivå, en tillfällig topp eller en mätare som bara lyfts av Kamstrups rang är inte ny. Datorvyn är oförändrad.
+På skärmar under 761 px startar LeakSök i fältläge. **Idag** visar hur många som är värda att lyssna på, tre block (Åk ut, Nytt 14 dagar och mätare i arbetslistan) och kort för Åk ut, områdessignaler och nya ökningar, med stort värde, ökning, minigraf och knapparna Kör hit, + Lista, Graf och Karta. Bottenmenyn har Idag, Karta, Lista och Mer. Under Mer finns import, arbetslista, arbetslistan på karta, AI-granskning, Veckorapport, Installera appen (när det går), säkerhetskopia och lås. Listan **Nytt 14 dagar** visar Misstänk och Åk ut vars ökning började de senaste 14 dagarna: ett nivåskifte räknas från skiftdagen, en ny signal från den förhöjda avläsningen och en gradvis ökning från där trenden börjar. En stabil nivå, en tillfällig topp eller en mätare som bara lyfts av Kamstrups rang är inte ny. Datorvyn är oförändrad.
 
 Importstatus, importlogg och lagringsfel syns överst på alla flikar, så en import på telefonen alltid svarar. Fliken följer appen: **Visa på karta** i arbetslistan, **Visa mätare** i AI-planen och en mätare vald i listan öppnar fliken Karta. Ett listval under fliken Lista behåller listan; på datorn öppnar ett listval kartan som förut. En bockruta eller **Markera sidan** under fliken Lista markerar bara: fliken och platsen i listan behålls. På Karta ritas **Välj ruta** med fingret; tryck på Välj ruta igen för att avbryta. Radernas ⋯ och i, bockrutornas kolumn, menyvalen och kartans knappar är minst 44 px höga i fältläget. Knapparna **Visa alla** under korten öppnar den lista de räknar (Åk ut eller Nytt 14 dagar).
 
@@ -36,6 +36,18 @@ LeakSök går att installera som en egen app. På Android och i Chrome/Edge på 
 **Dela till LeakSök.** Den installerade appen syns i Androids **Dela**-meny för `.xlsx/.xls/.csv`. Dela dagens export från mejlen eller Filer så öppnas LeakSök och importerar den när arbetsytan är upplåst, på samma sätt som **＋ Importera**. På dator kan en export öppnas med **Öppna med → LeakSök** (Chrome och Edge, installerad app). Saknar en delad fil ändelse läggs den till utifrån filtypen.
 
 **Ny version.** När en ny version har publicerats säger appen till (**Uppdatera** eller **Senare**) i stället för att ladda om mitt i arbetet. Kontrollen görs när appen kommer tillbaka i förgrunden, högst var 20:e minut, och jämför sidans `?v=` med den publicerade sidans. Under en import eller AI-granskning väntar uppdateringen tills den är klar. Alla skript och stilmallar i `index.html` måste därför ha samma `?v=` (testet `tests/offline.test.js` kontrollerar det). För att ta bort service workern helt: ersätt `sw.js` med en fil som anropar `self.registration.unregister()`.
+
+## Veckorapport (src/week-report.js, src/week-ui.js)
+
+**Mer → Veckorapport** visar veckans läge för ledningen, räknat på enheten ur importerade exporter och beslut. Inget skickas och inget ändras. Förvald är förra arbetsveckan. Veckoväljaren listar alla veckor med exporter eller beslut, och en vecka som pågår är märkt **(pågår)**. En vecka räknas måndag–söndag i enhetens tid (ISO-veckonummer), och exportdagar räknas mot veckans vardagar.
+
+- **Nya signaler**: Misstänk och Åk ut vars ökning började under veckan enligt dagens analys, med samma startdatum som **Nytt 14 dagar**.
+- **Beslut**: alla manuella beslut med tid under veckan, även ett som sedan har ersatts av ett nytt. Det inbyggda facit räknas inte.
+- **Konstaterade läckor och lagningar**: registrerat datum under veckan, även tidigare fall på samma mätare. Kolumnen **Flaggad i förväg** kommer från Din träffsäkerhet.
+- **Reaktionstid**: median av dagarna från ökningens start till Åk ut, Konstaterad läcka, Lagad eller Kontakta FÄ.
+- **Läget vid senaste export** visas när veckan innehåller den senaste exporten.
+
+**Skriv ut / PDF** skriver bara ut rapporten på A4 (spara som PDF i utskriftsdialogen). PDF-filen får namnet `LeakSök veckorapport 2026-V52`. **Excel** sparar `Leaksok-Veckorapport-<år>-V<vecka>.xlsx` med lägesbladet **Vecka** och tabellerna **Nya signaler**, **Beslut** och **Läckor och lagningar**. Adresserna i rapporten öppnar mätarens graf.
 
 ## Lokal lagring
 
