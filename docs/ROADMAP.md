@@ -26,7 +26,7 @@ Dokumentet publiceras inte (docs/ ligger i .vercelignore).
 - 2026-12-30 · **Besöksutfall med ett tryck.** Läcka hittad, Ingen läcka hörd
   och Ej åtkomst med datum, på Idag och i mätarens detaljer. Eget fält `visits`
   på beslutet, ändrar ingen bedömning; syns i grafen och i Din träffsäkerhet.
-  Läcka hittad öppnar Läcka…. `src/visits.js`. PR #PR.
+  Läcka hittad öppnar Läcka…. `src/visits.js`. PR #68.
 - 2026-12-29 · **Veckorapport för ledningen.** Mer → Veckorapport: veckans
   exportdagar, nya signaler, beslut, konstaterade läckor och lagningar,
   reaktionstid och Din träffsäkerhet. Utskrift/PDF på A4 och Excel. Förvald är
