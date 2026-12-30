@@ -22,6 +22,12 @@
     return { files: data.files || [], labels: data.labels, tripList: data.tripList };
   }
   const time = (value) => (value instanceof Date ? value.getTime() : Date.parse(value || "")) || 0;
+  const visitKey = (v) => `${v.date}|${v.outcome}|${v.at || ""}`;
+  function mergeVisits(a, b) {
+    const seen = new Map();
+    for (const v of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) if (v && typeof v === "object" && v.date && v.outcome) seen.set(visitKey(v), v);
+    return [...seen.values()].sort((x, y) => String(x.date).localeCompare(String(y.date)) || String(x.at || "").localeCompare(String(y.at || "")));
+  }
   function mergeLabel(current, incoming) {
     if (!current) return incoming;
     const result = { ...(time(incoming.at) >= time(current.at) ? incoming : current) };
@@ -31,6 +37,9 @@
       // or visibility. Compare these edits separately rather than discarding them.
       if (fields.some(key => Object.hasOwn(winner, key))) for (const key of fields) result[key] = winner[key];
     }
+    // Besöksutfall (src/visits.js) från båda sidor behålls, utan dubbletter.
+    const visits = mergeVisits(current.visits, incoming.visits);
+    if (visits.length) result.visits = visits; else delete result.visits;
     return result;
   }
   // Samma export känns igen som vid import: exportdatum, antal rader och

@@ -23,6 +23,10 @@ Dokumentet publiceras inte (docs/ ligger i .vercelignore).
 
 ## Klart
 
+- 2026-12-30 · **Besöksutfall med ett tryck.** Läcka hittad, Ingen läcka hörd
+  och Ej åtkomst med datum, på Idag och i mätarens detaljer. Eget fält `visits`
+  på beslutet, ändrar ingen bedömning; syns i grafen och i Din träffsäkerhet.
+  Läcka hittad öppnar Läcka…. `src/visits.js`. PR #PR.
 - 2026-12-29 · **Veckorapport för ledningen.** Mer → Veckorapport: veckans
   exportdagar, nya signaler, beslut, konstaterade läckor och lagningar,
   reaktionstid och Din träffsäkerhet. Utskrift/PDF på A4 och Excel. Förvald är
@@ -33,28 +37,23 @@ Dokumentet publiceras inte (docs/ ligger i .vercelignore).
 
 ## Nästa
 
-1. **Besöksutfall med ett tryck i fältläget.** Efter ett besök: Läcka hittad,
-   Ingen läcka hörd, Ej åtkomst, med datum. Kontrollera först vad som redan finns
-   (Läcka…, Lagad…, Störning, gömning med tid) och bygg bara det som saknas.
-   "Ingen läcka hörd" ska bli ett eget, bakåtkompatibelt fält som syns i grafen
-   och i Din träffsäkerhet, inte ett nytt analysbeslut.
-2. **Dela dagens läge.** Webbläsarens egen Dela (telefon) eller Kopiera (dator)
+1. **Dela dagens läge.** Webbläsarens egen Dela (telefon) eller Kopiera (dator)
    med en kort sammanfattning: antal Åk ut, nya signaler och områdessignaler, och
    de första stoppen i Dagens runda. Adresser tas med bara om man väljer det.
-3. **Kalibreringsförslag.** Utifrån registrerade läckor och Din träffsäkerhet:
+2. **Kalibreringsförslag.** Utifrån registrerade läckor och Din träffsäkerhet:
    visa vilka missade fall en annan tröskel hade fångat, och vad den hade kostat i
    fler falsklarm. Bara som förslag i Om analysen. Ändrar ingenting själv.
-4. **Påminnelse på Bevaka.** Ett datum för ny kontroll när en mätare läggs i
+3. **Påminnelse på Bevaka.** Ett datum för ny kontroll när en mätare läggs i
    Bevaka. När datumet passerat syns den på Idag och i Nytt i dag. Kontrollera
    först vad gömning med tid redan gör.
-5. **Tangentbord på datorn.** J/K för nästa och föregående mätare i listan, Enter
+4. **Tangentbord på datorn.** J/K för nästa och föregående mätare i listan, Enter
    för graf, A för arbetslistan, och ? för en lista över genvägar. Inga genvägar
    när ett textfält har fokus. Kontrollera de befintliga keydown-lyssnarna först.
-6. **Startsida för nya användare.** Utan importerade exporter: tre steg med
+5. **Startsida för nya användare.** Utan importerade exporter: tre steg med
    exempel (ladda ner från Kamstrup, importera, läs Idag) och en knapp som laddar
    in syntetisk exempeldata i en egen profil, så att appen går att prova utan
    riktiga data. Exempeldatan får aldrig blandas med en riktig profil.
-7. **Säljblad (internt).** `docs/SALJBLAD.md`: vad LeakSök gör, för vem, vad
+6. **Säljblad (internt).** `docs/SALJBLAD.md`: vad LeakSök gör, för vem, vad
    som körs lokalt och vad som skickas till AI, offline, och vad en pilot kräver.
    Bara ett utkast i repot; ingenting skickas eller publiceras.
 

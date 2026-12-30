@@ -206,6 +206,7 @@
       ${why}
       ${smart ? `<p class="smart-line s-${esc(smart.group)}"><b>${esc(SMART_KICKER[smart.group] || "Smart koll")}</b> ${esc(clip(smart.text, 170))}</p>` : ""}
       <div class="today-actions"><button type="button" data-f="nav" class="dark">Kör hit</button><button type="button" data-f="add"${inList ? " disabled" : ""}>${inList ? "I listan" : "+ Lista"}</button><button type="button" data-f="chart">Graf</button><button type="button" data-f="map">Karta</button></div>
+      ${a.visitHtml ? a.visitHtml(m, { compact: true }) : ""}
     </article>`;
   }
 
