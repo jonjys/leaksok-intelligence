@@ -1,0 +1,13 @@
+/* Visningsläge (src/demo-data.js): ett tydligt band överst så att ingen tar
+   de påhittade adresserna för riktiga. */
+.demo-banner { position: sticky; top: 0; z-index: 60; display: flex; align-items: center; gap: 12px; padding: 7px 16px; background: repeating-linear-gradient(135deg, #FFB000 0 18px, #FFC233 18px 36px); color: #0B1A2E; font-size: 13px; font-weight: 700; box-shadow: 0 2px 0 #0B1A2E26; }
+.demo-banner b { font-weight: 900; text-transform: uppercase; letter-spacing: .08em; background: #0B1A2E; color: #FFB000; border-radius: 6px; padding: 2px 8px; }
+.demo-banner span { flex: 1; min-width: 0; }
+.demo-banner button { border: 2px solid #0B1A2E; background: #fff; color: #0B1A2E; border-radius: 9px; padding: 3px 12px; font: inherit; font-weight: 900; cursor: pointer; }
+.demo-banner button:hover { background: #0B1A2E; color: #fff; }
+.demo-link { display: block; margin-top: 12px; text-align: center; font-size: 13px; font-weight: 800; color: #0B1A2E; text-decoration: underline; text-decoration-color: #FFB000; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .demo-banner { padding: 6px 10px; gap: 8px; font-size: 12px; }
+  .demo-banner span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media print { .demo-banner { position: static; } }

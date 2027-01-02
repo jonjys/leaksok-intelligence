@@ -106,6 +106,8 @@
     })().finally(() => { loading = null; });
     return loading;
   }
-  return { build, load, parseAddress, toWgs84, position: meter => current?.match(meter) || null,
+  // Visningsläget: påhittat adressregister, ingen fråga till kommunens karta.
+  function useDemo(payload) { current = build(payload); loading = null; return current; }
+  return { build, load, useDemo, parseAddress, toWgs84, position: meter => current?.match(meter) || null,
     suggestions: query => current?.suggest(query) || [], ready: () => !!current };
 }));

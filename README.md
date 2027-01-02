@@ -58,6 +58,26 @@ Efter ett besök registreras utfallet med ett tryck: **Läcka hittad**, **Ingen 
 - Grafen visar besöken som markeringar vid besöksdagen. **Om analysen → Din träffsäkerhet** visar antal besök per utfall och vilka **Ingen läcka hörd** som följdes av en registrerad läcka senare.
 - Besöken skickas inte till AI.
 
+## Visningsläge (src/demo-data.js)
+
+För att visa appen på kontoret eller för en leverantör utan riktiga data: **Mer → Visningsläge (exempeldata)**, länken **Visa med påhittade exempeldata** i inloggningen, eller `index.html?visning`. Appen startar då utan profil i en påhittad stad med cirka 270 mätare och 16 veckors vardagsexporter (senaste i dag). Gatunamnen är uppdiktade (Visningsvägen, Provstigen …), postnumren 999 xx och serienumren 77… finns inte.
+
+- Exporterna importeras med samma parser och analys som riktiga filer. Här finns nya läckor som både LeakSök och Kamstrup ser, fall som bara LeakSök eller bara Kamstrup ser, en möjlig huvudledning på Exempelgränd, tre lagade läckor (Din träffsäkerhet), en konstaterad läcka, LEAK-kod efter mätaren och ett flerbostadshus med ständigt flöde.
+- Kartan använder ett påhittat adressregister; kommunens adressregister frågas inte.
+- AI är avstängd och inga AI-anrop görs. Ingenting sparas: inga beslut, ingen arbetslista och inga kartpositioner skrivs till IndexedDB eller localStorage, och den riktiga profilens beslut läses inte in. Säkerhetskopia, återställning, lås och rensning är avstängda.
+- Ett gult band överst säger att allt är påhittat. **Avsluta** går tillbaka till den vanliga inloggningen.
+
+## LeakSök × Kamstrup (src/kamstrup-compare.js, src/kamstrup-ui.js)
+
+**Mer → LeakSök × Kamstrup** jämför Kamstrups egna flaggor (rang i Mätare av intresse och ljudhändelse Läckage) med LeakSöks bedömning i senaste exporten och valt område:
+
+- **Bara LeakSök**: kurvan stiger, Kamstrup har ingen rang eller ljudhändelse (Smart koll *Före Kamstrup*).
+- **Båda ser**: LeakSök flaggar och Kamstrup har rang eller ljudhändelse (*Kamstrup håller med*).
+- **Bara Kamstrup**: Kamstrup flaggar men nivån står still (*Bara Kamstrup*, *Bara ljudhändelse*).
+- **Försprång i kurvan**: för Båda ser jämförs dagen då ökningen började i kurvan (samma startdag som Nytt 14 dagar) med första exporten i Kamstrups pågående flaggning. Median av fallen där kurvan steg först, och en tabell per adress.
+
+Varje grupp öppnar sin lista (finns också under Fler filter). Siffrorna är ett mått på kurvan och flaggorna, inte på när någon agerade. Inget ändras och inget skickas.
+
 ## Lokal lagring
 
 Varje importerad export sparas som en egen post i webbläsarens IndexedDB, och profilens huvudpost innehåller bara beslut, arbetslista och en lista över exporterna. Ett års dagliga exporter (cirka 180 filer, 500 000 rader) blir runt 155 MB och får inte plats i en enda post: Chrome tar högst cirka 133 MB per värde. Vid ny import skrivs bara nya exporter. Äldre profiler med alla exporter i en post läses som förut och delas upp vid nästa sparning.

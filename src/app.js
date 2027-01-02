@@ -11,6 +11,9 @@
   const LABEL_BACKUP_KEY = "leaksok-intelligence-labels";
   const PROFILE_KEY = "leaksok-intelligence-profile";
   const VIEW_KEY = "leaksok_workspace_view_v1";
+  // Visningsläget (index.html?visning, src/demo-data.js): påhittade data i en
+  // egen arbetsyta som aldrig sparas och aldrig blandas med en riktig profil.
+  const DEMO = window.LEAKSOK_DEMO === true;
   const WIDE_LIST_KEY = "leaksok_wide_list_v1";
 
   // Inga verkliga mätare, adresser eller utfall i den publika koden. Beslut
@@ -37,6 +40,10 @@
     { group: true, key: "new_outlier", label: "Nya mätare som avviker", test: (m) => hasInsight(m, "new_group_outlier"), hint: "Nya mätare på en gata som ligger tydligt över gatans median. Egen historik saknas, så gatans median är referensen", more: true },
     { group: true, key: "slow", label: "Smygande & återkommande", test: (m) => hasInsight(m, "creeping", "recurring", "releak", "repair_reopened"), hint: "Långsam ökning över månader, nivåer som kommer och går, igen efter lagning", more: true },
     { group: true, key: "not_leak", label: "Troligen inte läcka", test: (m) => ["dispatch", "suspect_auto", "confirmed", "watch"].includes(m.category) && (m.insights || []).some((i) => i.group === "not_leak"), hint: "Åk ut och Misstänk med en annan trolig förklaring: säsong, pump, mätarbyte, hela gatan, störmiljö, DRY", more: true },
+    // LeakSök × Kamstrup (src/kamstrup-compare.js): samma grupper som jämförelsen.
+    { group: true, key: "k_both", label: "Båda ser (LeakSök + Kamstrup)", test: (m) => hasInsight(m, "kamstrup_agree"), hint: "LeakSök flaggar och Kamstrup har rang eller ljudhändelse Läckage", more: true },
+    { group: true, key: "k_leaksok", label: "Bara LeakSök", test: (m) => hasInsight(m, "we_first"), hint: "Kurvan stiger, Kamstrup har ingen rang eller ljudhändelse än", more: true },
+    { group: true, key: "k_kamstrup", label: "Bara Kamstrup", test: (m) => hasInsight(m, "kamstrup_only", "acoustic_only"), hint: "Kamstrup flaggar men nivån står still i historiken", more: true },
     { group: true, key: "kamstrup", label: "Kamstrup säger annat", test: (m) => hasInsight(m, "kamstrup_only", "acoustic_only", "new_kamstrup", "new_acoustic"), hint: "Kamstrup flaggar men nivån står still, eller nytt från Kamstrup sedan igår", more: true },
     { key: "confirmed", label: "Läcka", test: (m) => m.category === "confirmed", hint: "Konstaterade läckor som väntar på lagning" },
     { key: "repaired", label: "Lagade", test: (m) => m.label?.type === "repaired", hint: "Läckor du registrerat som lagade. Appen lär sig av dem" },
@@ -86,7 +93,7 @@
   const DECISION_FIELDS = ["shutoffDate", "shutoffResult", "meterKind", "shareNote", "material", "confirmedDate", "confirmedDateUncertain", "repairedDate", "lineType", "distanceMeters", "distanceUncertain", "valveToLeakMeters", "mapMarks", "resetAfter", "noiseTags", "notedDate"];
 
   const state = {
-    files: [], labels: loadLabelBackup(), tripList: [], profileId: null, profileName: null,
+    files: [], labels: DEMO ? {} : loadLabelBackup(), tripList: [], profileId: null, profileName: null,
     areaSignals: [], coordinatesKey: "", reviewKey: "", prepared: null, cache: new Map(), meters: [], byId: new Map(), latestExport: null,
     list: "all", fieldLane: null, fieldLaneEffective: "ready", fieldCounts: { ready: 0, check: 0 },
     search: "", searchReturn: "", searchTotal: 0, sort: "suspicion", sortReverse: false, areas: new Set(), areaMode: "include", excluded: new Set(DEFAULT_HIDDEN),
@@ -151,6 +158,7 @@
   function profileConfig() { try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"); } catch { return null; } }
 
   async function persist(full = false) {
+    if (DEMO) { state.storageError = ""; return true; } // visningsläget sparar ingenting
     try { localStorage.setItem(LABEL_BACKUP_KEY, JSON.stringify(state.labels)); } catch { /* IndexedDB is primary */ }
     if (!state.profileId || !window.LeakStorage?.available) {
       state.storageError = "Historiken sparas inte i en lokal profil. Spara en säkerhetskopia.";
@@ -2036,6 +2044,8 @@
     const info = t.closest("[data-info]")?.dataset.info;
     if (info) document.querySelectorAll("details.menu[open]").forEach((d) => { d.open = false; });
     if (info === "rules") openRules();
+    if (info === "demo") { location.href = DEMO ? location.pathname : `${location.pathname}?visning`; return; }
+    if (DEMO && ["backup", "restore", "lock", "clear"].includes(info)) { toast("Visningsläge: inget sparas och inget kan återställas här. Avsluta visningsläget för din egen arbetsyta."); return; }
     if (info === "backup") backup();
     if (info === "restore") $("backupInput").click();
     if (info === "lock") showProfile();
@@ -2325,8 +2335,33 @@
 
   window.LeakApp = { state, visitHtml, recordVisit, refreshRound, reanalyze, render, applyDecision, markStreets, openDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList, inArea, inSignalScope };
 
+  // ---------------- visningsläge ----------------
+  // Påhittad stad: samma import, analys och karta som riktiga exporter, men
+  // adressregistret är påhittat, AI är avstängd och inget sparas på enheten.
+  async function startDemo() {
+    document.body.classList.add("demo-mode");
+    state.profileName = "Visning";
+    els.profileButton.textContent = "Lås";
+    const banner = document.createElement("div");
+    banner.className = "demo-banner";
+    banner.setAttribute("role", "status");
+    banner.innerHTML = `<b>Visningsläge</b><span>Påhittad stad, påhittade adresser och värden. Inget sparas.</span><button type="button" data-info="demo">Avsluta</button>`;
+    document.body.prepend(banner);
+    document.querySelectorAll('#infoMenu [data-info="demo"]').forEach((b) => { b.textContent = "Avsluta visningsläge"; });
+    const data = LeakDemo.build(new Date());
+    LeakAddressIndex.useDemo(data.addresses);
+    const files = data.files.map((f) => new File([f.text], f.name, { type: "text/csv", lastModified: Date.now() }));
+    await handleFiles(files);
+    state.labels = structuredClone(data.labels);
+    state.tripList = data.tripList.filter((e) => state.byId.has(e.id));
+    reanalyze();
+    setImportStatus(`Visningsläge · ${data.exportDays} påhittade exporter · ${state.meters.length.toLocaleString("sv-SE")} mätare i en påhittad stad.`);
+    document.body.dataset.demoReady = "1";
+  }
+
   // ---------------- start ----------------
-  if (window.indexedDB && window.LeakStorage) showProfile();
+  if (DEMO) startDemo();
+  else if (window.indexedDB && window.LeakStorage) showProfile();
   reanalyze(true);
 }());
 
