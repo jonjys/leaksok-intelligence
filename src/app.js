@@ -7,6 +7,7 @@
   const History = window.LeakHistory;
   const Parse = window.LeakParse;
   const Chart = window.LeakChart;
+  const Visits = window.LeakVisits;
   const LABEL_BACKUP_KEY = "leaksok-intelligence-labels";
   const PROFILE_KEY = "leaksok-intelligence-profile";
   const VIEW_KEY = "leaksok_workspace_view_v1";
@@ -240,7 +241,7 @@
         state.tripList = Array.isArray(snapshot.tripList) ? snapshot.tripList : [];
         const local = state.labels;
         state.labels = { ...(snapshot.labels || {}) };
-        const time = (l) => Math.max(Date.parse(l?.at || "") || 0, Date.parse(l?.visibilityUpdatedAt || "") || 0, Date.parse(l?.commentAt || "") || 0);
+        const time = (l) => Math.max(Date.parse(l?.at || "") || 0, Date.parse(l?.visibilityUpdatedAt || "") || 0, Date.parse(l?.commentAt || "") || 0, Date.parse(l?.visitsAt || "") || 0);
         for (const [id, label] of Object.entries(local)) if (time(label) > time(state.labels[id])) state.labels[id] = label;
       }
     } catch (error) {
@@ -522,7 +523,19 @@
     const c = state.selfCheck;
     return c?.enough ? `Din träffsäkerhet: ${c.seen} av ${c.tested} registrerade läckor syntes i förväg som Misstänk eller Åk ut (${c.share} %). Se Om analysen.` : "";
   }
+  // Besöksutfall i Din träffsäkerhet: vad du noterade på plats. Ingen ändring
+  // av analysen; "Ingen läcka hörd" före en senare registrerad läcka visas för
+  // att den kan vara värd ett nytt besök nästa gång kurvan ser likadan ut.
+  function visitSummaryHtml() {
+    const v = Visits.summary(state.labels);
+    if (!v.total) return `<h4>Fältbesök</h4><p class="hint">Registrera utfallet efter ett besök med <b>Läcka hittad</b>, <b>Ingen läcka hörd</b> eller <b>Ej åtkomst</b> i mätarens detaljer eller på Idag.</p>`;
+    const later = v.heardThenLeak.map((x) => `<li>${esc(x.address)} · ingen läcka hörd ${esc(x.visit)} · läcka registrerad ${esc(x.leak)}</li>`).join("");
+    return `<h4>Fältbesök</h4><p class="visit-summary">${v.total} besök på ${v.meters} mätare: <b>${v.counts.leak_found}</b> Läcka hittad · <b>${v.counts.no_leak}</b> Ingen läcka hörd · <b>${v.counts.no_access}</b> Ej åtkomst. Besöken ändrar inte bedömningen.</p>${later ? `<details><summary>Ingen läcka hörd, läcka registrerad senare (${v.heardThenLeak.length})</summary><ul>${later}</ul></details>` : ""}`;
+  }
   function selfCheckHtml() {
+    return selfCheckCoreHtml() + visitSummaryHtml();
+  }
+  function selfCheckCoreHtml() {
     const c = state.selfCheck;
     if (!c?.tested) return `<h3>Din träffsäkerhet</h3><p>Visas när minst ${LeakSelfCheck.RULES.minCases} läckor är registrerade som Konstaterad läcka eller Lagad.</p>`;
     const missed = c.missed.map((m) => `<li>${esc(m.address)} · läcka ${esc(m.date)} · högsta bedömning före: ${esc(Engine.CATEGORY[m.lastCategory]?.label || m.lastCategory || "–")}</li>`).join("");
@@ -972,6 +985,7 @@
       <section class="detail-decision">
         <h4>Beslut</h4><p>${m.label ? esc(Engine.LABELS[m.label.type] || m.label.type) + (m.label.at ? ` · ${esc(String(m.label.at).slice(0, 10))}` : "") : "Automatisk bedömning"}</p>
         <button type="button" class="secondary" data-act="menu">Ändra beslut</button>
+        ${visitHtml(m)}
         <label class="stack">Kommentar<textarea data-comment rows="3" placeholder="Följer med i arbetslistan och Excel">${esc(comment)}</textarea></label>
         <div class="detail-actions"><button type="button" class="secondary" data-act="chart">Stor graf</button><button type="button" class="secondary" data-act="ai"${m.series.length ? "" : " disabled"}>Claude-bedömning</button><button type="button" class="secondary" data-act="worklist">Lägg i arbetslista</button></div>
       </section>
@@ -1115,7 +1129,7 @@
       const cases = (state.leakCases || []).filter((r) => r.anchorId === m.id);
     if (cases.length) els.focusMeta.textContent += caseGeocoding ? " · söker grannmätarnas adresspositioner…" : ` · ${cases.at(-1).profiles.filter((p) => p.validated).length} jämförelsemönster (Visa underlag)`;
       if (!state.chartHidden && (els.focusChart.__chart?.id !== m.id || els.focusChart.__version !== m)) {
-        Chart.render(els.focusChart, m, { compact: true, onEnlarge: openChart });
+        Chart.render(els.focusChart, m, { compact: true, onEnlarge: openChart, visits: window.LeakVisits?.marks(state.labels[m.id]) });
         const close = document.createElement("button");
         close.type = "button";
         close.className = "chart-close";
@@ -1231,7 +1245,7 @@
     $("chartDialogDetail").innerHTML = detailHtml(m);
     $("chartDialogDetail").dataset.id = m.id;
     if (!els.chartDialog.open) els.chartDialog.showModal();
-    requestAnimationFrame(() => Chart.render($("chartDialogChart"), m, { compact: false }));
+    requestAnimationFrame(() => Chart.render($("chartDialogChart"), m, { compact: false, visits: window.LeakVisits?.marks(state.labels[m.id]) }));
   }
 
   // Markerar alla mätare på samma gata som de angivna, även utanför filtret.
@@ -1245,6 +1259,61 @@
     }
     return { meters, streets: keys.size };
   }
+
+  // ---------------- besöksutfall (src/visits.js) ----------------
+  // Ett tryck efter besöket: Läcka hittad, Ingen läcka hörd eller Ej åtkomst.
+  // Sparas som eget fält på beslutet och ändrar varken kategori eller beslut.
+  // Läcka hittad öppnar dessutom det vanliga Läcka…-formuläret.
+  const visitDayFmt = new Intl.DateTimeFormat("sv-SE", { day: "numeric", month: "short" });
+  function visitHtml(m, { compact = false } = {}) {
+    const visits = Visits.of(state.labels[m.id]), lastVisit = visits.at(-1);
+    const lastText = lastVisit ? `Senaste besök ${visitDayFmt.format(new Date(`${lastVisit.date}T12:00:00`))} · ${Visits.text(lastVisit)}${visits.length > 1 ? ` · ${visits.length} besök` : ""}` : "Inget besök registrerat";
+    return `<div class="visit-box${compact ? " compact" : ""}" data-visit-for="${esc(m.id)}">
+      <div class="visit-head"><b>Besök</b><label>Datum <input type="date" data-visit-date value="${today()}" max="${today()}"></label></div>
+      <div class="visit-buttons" role="group" aria-label="Besöksutfall">${Visits.ORDER.map((o) => `<button type="button" class="v-${o}" data-visit="${o}">${esc(Visits.OUTCOMES[o])}</button>`).join("")}</div>
+      <p class="visit-last">${esc(lastText)}${lastVisit ? ` <button type="button" class="link" data-visit-undo>Ta bort senaste</button>` : ""}</p>
+    </div>`;
+  }
+  function recordVisit(id, outcome, date) {
+    const m = state.byId.get(id);
+    let next;
+    try { next = Visits.add(state.labels[id], { date, outcome }, today()); }
+    catch (error) { toast(error.message); return false; }
+    undo = { [id]: state.labels[id] ? structuredClone(state.labels[id]) : null };
+    next.visitsAt = new Date().toISOString();
+    if (m && !next.address) next.address = m.address;
+    state.labels[id] = next;
+    persist();
+    render();
+    refreshVisitChart(id);
+    if (outcome === "leak_found") {
+      openDecision([id], "leak");
+      const field = els.decisionFields.querySelector('input[name="confirmedDate"]');
+      if (field && !state.labels[id]?.confirmedDate) field.value = date;
+    } else toast(`${m ? shortAddress(m) : "Mätaren"} · besök ${date}: ${Visits.OUTCOMES[outcome]}.`, true);
+    return true;
+  }
+  function refreshVisitChart(id) {
+    const m = state.byId.get(id);
+    if (m && els.chartDialog.open && $("chartDialogDetail").dataset.id === id) Chart.render($("chartDialogChart"), m, { compact: false, visits: Visits.marks(state.labels[id]) });
+  }
+  function removeLastVisit(id) {
+    const lastVisit = Visits.last(state.labels[id]);
+    if (!lastVisit) return;
+    undo = { [id]: structuredClone(state.labels[id]) };
+    state.labels[id] = { ...Visits.remove(state.labels[id], lastVisit), visitsAt: new Date().toISOString() };
+    persist();
+    render();
+    refreshVisitChart(id);
+    toast(`Besöket ${lastVisit.date} (${Visits.OUTCOMES[lastVisit.outcome]}) togs bort.`, true);
+  }
+  document.addEventListener("click", (event) => {
+    const box = event.target.closest("[data-visit-for]");
+    if (!box) return;
+    const outcome = event.target.closest("[data-visit]")?.dataset.visit;
+    if (outcome) { event.stopPropagation(); recordVisit(box.dataset.visitFor, outcome, box.querySelector("[data-visit-date]")?.value || today()); return; }
+    if (event.target.closest("[data-visit-undo]")) { event.stopPropagation(); removeLastVisit(box.dataset.visitFor); }
+  }, true);
 
   // ---------------- decisions ----------------
   let undo = null;
@@ -2254,7 +2323,7 @@
     closeMenu();
   });
 
-  window.LeakApp = { state, refreshRound, reanalyze, render, applyDecision, markStreets, openDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList, inArea, inSignalScope };
+  window.LeakApp = { state, visitHtml, recordVisit, refreshRound, reanalyze, render, applyDecision, markStreets, openDecision, setHidden, openChart, setFocus, worklist, handleFiles, folderImport, addToWorklist, setList, onsetOf, isFresh, inList, inArea, inSignalScope };
 
   // ---------------- start ----------------
   if (window.indexedDB && window.LeakStorage) showProfile();

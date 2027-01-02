@@ -49,6 +49,15 @@ LeakSök går att installera som en egen app. På Android och i Chrome/Edge på 
 
 **Skriv ut / PDF** skriver bara ut rapporten på A4 (spara som PDF i utskriftsdialogen). PDF-filen får namnet `LeakSök veckorapport 2026-V52`. **Excel** sparar `Leaksok-Veckorapport-<år>-V<vecka>.xlsx` med lägesbladet **Vecka** och tabellerna **Nya signaler**, **Beslut** och **Läckor och lagningar**. Adresserna i rapporten öppnar mätarens graf.
 
+## Besöksutfall (src/visits.js)
+
+Efter ett besök registreras utfallet med ett tryck: **Läcka hittad**, **Ingen läcka hörd** eller **Ej åtkomst**, med datum (förvalt i dag, framtida datum avvisas). Knapparna finns på korten under **Idag** i fältläget och i mätarens detaljer (utfälld rad, kartans panel och Stor graf). Samma dag och samma utfall registreras bara en gång; **Ångra** i toasten och **Ta bort senaste** tar bort ett besök.
+
+- Ett besök sparas som `{ date, outcome, at }` i listan `visits` på mätarens beslut. Fältet är nytt: äldre profiler och säkerhetskopior saknar det och öppnas som förut. Vid sammanslagning av säkerhetskopior behålls besök från båda.
+- **Ingen läcka hörd** och **Ej åtkomst** ändrar varken beslut, kategori eller poäng. **Läcka hittad** sparar besöket och öppnar sedan **Läcka…** med besöksdatumet som datum konstaterad; själva beslutet fattas där som förut.
+- Grafen visar besöken som markeringar vid besöksdagen. **Om analysen → Din träffsäkerhet** visar antal besök per utfall och vilka **Ingen läcka hörd** som följdes av en registrerad läcka senare.
+- Besöken skickas inte till AI.
+
 ## Lokal lagring
 
 Varje importerad export sparas som en egen post i webbläsarens IndexedDB, och profilens huvudpost innehåller bara beslut, arbetslista och en lista över exporterna. Ett års dagliga exporter (cirka 180 filer, 500 000 rader) blir runt 155 MB och får inte plats i en enda post: Chrome tar högst cirka 133 MB per värde. Vid ny import skrivs bara nya exporter. Äldre profiler med alla exporter i en post läses som förut och delas upp vid nästa sparning.

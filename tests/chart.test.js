@@ -93,3 +93,16 @@ test("referenslinjer förklaras med period", () => {
   assert.match(svg, /class="ch-ref"><title>före 5 \(1 sep–20 sep\)<\/title>/);
   assert.match(svg, /class="ch-now"><title>nu 11,5 \(21 sep–24 sep\)<\/title>/);
 });
+
+test("besöksutfall ritas som markering vid besöksdagen, bara inom vald period", () => {
+  const Visits = require("../src/visits.js");
+  const m = analyzed(Array.from({ length: 40 }, (_, i) => 10 + (i % 3)));
+  const marks = Visits.marks({ visits: [{ date: "2026-09-20", outcome: "no_leak" }, { date: "2026-09-25", outcome: "leak_found" }, { date: "2026-01-01", outcome: "no_access" }] });
+  const { svg } = Chart.buildSvg(m, { width: 600, height: 240, visits: marks });
+  assert.equal((svg.match(/class="ch-visit /g) || []).length, 2, "besöket före kurvan ritas inte");
+  assert.match(svg, /data-visit-day="2026-09-20"[^]*Ingen läcka hörd/);
+  assert.match(svg, /v-leak_found[^]*Läcka hittad/);
+  const compact = Chart.buildSvg(m, { width: 300, height: 160, compact: true, visits: marks }).svg;
+  assert.doesNotMatch(compact, /<text[^>]*>Ingen läcka hörd/, "liten graf utan etiketter");
+  assert.doesNotMatch(Chart.buildSvg(m, { width: 600, height: 240 }).svg, /ch-visit/, "utan besök: ingen markering");
+});

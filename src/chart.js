@@ -54,7 +54,7 @@
   }
 
   /* Pure SVG string. meter: engine result. Returns { svg, points, xOf } */
-  function buildSvg(meter, { width = 640, height = 260, period = "all", compare = "previous", compact = false, animate = false } = {}) {
+  function buildSvg(meter, { width = 640, height = 260, period = "all", compare = "previous", compact = false, animate = false, visits = [] } = {}) {
     const all = meter.series || [];
     const latestExport = meter.excel?.exportDate || all[all.length - 1]?.date;
     const endBase = all.length ? all[all.length - 1].date : latestExport;
@@ -163,6 +163,13 @@
       const x = xOf(e.to).toFixed(1);
       parts.push(`<g class="ch-repair"><line x1="${x}" x2="${x}" y1="${top}" y2="${bottom}"/><text x="${x}" y="${top + 10}" text-anchor="${+x > (left + right) / 2 ? "end" : "start"}" dx="${+x > (left + right) / 2 ? -4 : 4}">Trolig lagning</text><title>Trolig lagning ${esc(e.dropDay)}: ${num(e.plateau)} → ${num(e.after)}, förhöjd i ${e.plateauDays} dagar</title></g>`);
     }
+    // Besöksutfall (src/visits.js): kort lodrät markering nertill med etikett.
+    // Ingen bedömning, bara vad som noterades på plats.
+    for (const v of visits || []) {
+      if (!(v.date instanceof Date) || v.date < start || v.date > new Date(end.getTime() + DAY)) continue;
+      const x = Math.min(right, xOf(v.date)).toFixed(1), flip = +x > (left + right) / 2;
+      parts.push(`<g class="ch-visit v-${esc(v.outcome)}" data-visit-day="${esc(v.day)}"><line x1="${x}" x2="${x}" y1="${bottom - 26}" y2="${bottom}"/><circle cx="${x}" cy="${bottom - 26}" r="4"/>${compact ? "" : `<text x="${x}" y="${bottom - 32}" text-anchor="${flip ? "end" : "start"}" dx="${flip ? -2 : 2}">${esc(v.label)}</text>`}<title>Besök ${esc(v.day)}: ${esc(v.label)}</title></g>`);
+    }
     // Mjukt färgfält under kurvan, ett fält per sammanhängande period (inga fält över luckor).
     let area = "", run = [];
     const flush = () => { if (run.length > 1) area += `M${run[0].x.toFixed(1)},${bottom}${run.map((q) => `L${q.x.toFixed(1)},${q.y.toFixed(1)}`).join("")}L${run[run.length - 1].x.toFixed(1)},${bottom}Z`; run = []; };
@@ -209,7 +216,7 @@
       const drawKey = `${meter.id}|${state.period}|${compact}`;
       const animate = state.drawKey !== drawKey;
       state.drawKey = drawKey;
-      const built = buildSvg(meter, { width, height, period: state.period, compare: state.compare, compact, animate });
+      const built = buildSvg(meter, { width, height, period: state.period, compare: state.compare, compact, animate, visits: options.visits });
       stage.innerHTML = built.svg;
       container.querySelector(".ch-cmp").textContent = compareText(built.comparison);
       const covered = built.coverage;
@@ -229,6 +236,7 @@
       f.type === "trend" ? '<span><i class="k-trend"></i>trendlinje</span>' : f.ref ? `<span><i class="k-ref"></i>${f.type === "level_shift" ? "nivå före / efter förändringen" : "jämförelsenivå"} (median)</span>` : "",
       '<span><i class="k-gap"></i>saknas i appens import</span>',
       '<span><i class="k-cmp"></i>jämförelsepunkt</span>',
+      options.visits?.length ? '<span><i class="k-visit"></i>besök</span>' : "",
     ].join("");
     container.innerHTML = `
       <div class="ch-head">

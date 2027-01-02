@@ -1,0 +1,31 @@
+/* Besöksutfall: tre stora knappar efter ett besök, datum och senaste besök.
+   Samma bläck, papper och signalfärger som resten (src/brand.css). */
+.visit-box { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line-strong, #CFC4B1); border-radius: 12px; background: var(--paper-3, #FBF9F4); }
+.visit-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.visit-head b { font-weight: 900; letter-spacing: -.01em; }
+.visit-head label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted, #625A4E); }
+.visit-head input[type="date"] { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line-strong, #CFC4B1); border-radius: 8px; background: #fff; color: var(--ink, #0B1A2E); }
+.visit-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.visit-buttons button { min-height: 40px; padding: 6px 4px; border-radius: 10px; border: 2px solid var(--ink, #0B1A2E); background: #fff; color: var(--ink, #0B1A2E); font-weight: 900; font-size: 13px; line-height: 1.15; cursor: pointer; }
+.visit-buttons button:hover { background: var(--paper-2, #ECE6DA); }
+.visit-buttons .v-leak_found { border-color: var(--red, #E8351F); color: #B42318; }
+.visit-buttons .v-leak_found:hover { background: #FDE7E3; }
+.visit-buttons .v-no_access { border-color: var(--line-strong, #CFC4B1); color: var(--mute, #5B5348); }
+.visit-last { margin: 8px 0 0; font-size: 12px; color: var(--muted, #625A4E); }
+.visit-last .link { font-size: 12px; margin-left: 6px; background: none; border: 0; padding: 0; cursor: pointer; }
+.visit-summary b { font-weight: 900; }
+
+/* Fältläget på telefon: större tryckytor i Idag-korten. */
+.today-card .visit-box { margin: 12px 0 0; background: #F7F3EA; border-color: #E3DBCC; }
+.today-card .visit-buttons button { min-height: 46px; font-size: 14px; border-radius: 12px; }
+
+/* Grafen: markering vid besöksdagen. */
+.ch-visit line { stroke: var(--ink, #0B1A2E); stroke-width: 2; }
+.ch-visit circle { fill: #fff; stroke: var(--ink, #0B1A2E); stroke-width: 2; }
+.ch-visit text { fill: var(--ink, #0B1A2E); font-size: 11px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.ch-visit.v-leak_found line, .ch-visit.v-leak_found circle { stroke: var(--red, #E8351F); }
+.ch-visit.v-leak_found circle { fill: var(--red, #E8351F); }
+.ch-visit.v-leak_found text { fill: #B42318; }
+.ch-visit.v-no_access line, .ch-visit.v-no_access circle { stroke: #8A8174; }
+.ch-visit.v-no_access text { fill: #5B5348; }
+.k-visit { border: 2px solid var(--ink, #0B1A2E); border-radius: 50%; width: 8px !important; height: 8px !important; background: #fff; }
