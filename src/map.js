@@ -65,6 +65,7 @@
     return true;
   }
   function persistCache() {
+    if (root.LEAKSOK_DEMO) return; // visningsläget sparar inga kartpositioner
     const entries = Object.entries(cache);
     if (entries.length > 4000) entries.sort((a, b) => (a[1].at || 0) - (b[1].at || 0)).slice(0, entries.length - 4000).forEach(([k]) => delete cache[k]);
     writeJson(GEOCODE_CACHE_KEY, cache);
@@ -464,7 +465,7 @@
     const key = norm(meter.address), previous = corrections[key];
     if (position) corrections[key] = `${position.address}, ${position.postcode} ${position.city}`;
     else delete corrections[key];
-    try { localStorage.setItem("leaksok_address_corrections_v1", JSON.stringify(corrections)); }
+    try { if (!root.LEAKSOK_DEMO) localStorage.setItem("leaksok_address_corrections_v1", JSON.stringify(corrections)); }
     catch {
       if (previous) corrections[key] = previous; else delete corrections[key];
       throw Error("Kartadressen kunde inte sparas på enheten. Kontrollera webbläsarens lagringsutrymme.");

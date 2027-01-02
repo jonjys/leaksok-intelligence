@@ -140,6 +140,6 @@ test('installera-knappen finns i båda menyerna och visas bara när det går', (
   assert.match(html, /data-info="install"[^>]*class="install-item"/);
   const field = fs.readFileSync(path.join(root, 'src/field-mode.js'), 'utf8');
   assert.match(field, /data-more="install" class="install-item"/);
-  assert.match(field, /\["week", "install", "rules", "backup", "restore", "lock"\]/);
+  assert.match(field, /\["week", "kamstrup", "demo", "install", "rules", "backup", "restore", "lock"\]/);
   assert.match(fs.readFileSync(path.join(root, 'src/offline.css'), 'utf8'), /body:not\(\.can-install\) \.install-item \{ display: none !important; \}/);
 });

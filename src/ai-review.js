@@ -231,6 +231,8 @@
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
   });
   function getConfig(force = false) {
+    // Visningsläget: ingen AI och inga anrop, så påhittade data kostar ingenting.
+    if (window.LEAKSOK_DEMO) { config = { configured: false, authenticated: false, demo: true }; configAt = Date.now(); return Promise.resolve(config); }
     if (!force && config && Date.now() - configAt < 30000) return Promise.resolve(config);
     if (!configRequest) configRequest = request('/api/ai-review').then(value => {
       config = value; configAt = Date.now(); return config;
