@@ -27,7 +27,7 @@ Dokumentet publiceras inte (docs/ ligger i .vercelignore).
   påhittad stad utan profil, AI eller sparande (visa appen på kontoret eller för
   Kamstrup). Mer → LeakSök × Kamstrup: Bara LeakSök, Båda ser, Bara Kamstrup
   och försprång i kurvan. Högre karta på telefon. `src/demo-data.js`,
-  `src/kamstrup-compare.js`. PR #PR.
+  `src/kamstrup-compare.js`. PR #69.
 - 2026-12-30 · **Besöksutfall med ett tryck.** Läcka hittad, Ingen läcka hörd
   och Ej åtkomst med datum, på Idag och i mätarens detaljer. Eget fält `visits`
   på beslutet, ändrar ingen bedömning; syns i grafen och i Din träffsäkerhet.
